@@ -7,7 +7,7 @@ function M.setup(opts)
   cfg.setup(opts)
   vim.api.nvim_create_autocmd("VimEnter", {
     once = true,
-    callback = function() require("theme.pool").apply_random() end,
+    callback = function() require("theme.pool").startup() end,
   })
 end
 
@@ -19,7 +19,7 @@ function M.command(args)
     return require("theme.ui").open()
   end
   if sub == "random" then
-    return require("theme.pool").apply_random()
+    return require("theme.pool").pick_random()
   end
   vim.notify("theme: unknown subcommand: " .. sub, vim.log.levels.WARN)
 end

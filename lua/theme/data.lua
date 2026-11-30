@@ -75,6 +75,16 @@ function M.query_hl(name, background)
   return colorscheme.hlgs[background] or colorscheme.hlgs[colorscheme.bg_type]
 end
 
+--- Background variants of a colorscheme (looked up by name). `nil` when the
+--- name is not in the dataset.
+---@param name string
+---@return BgType?
+function M.bg_type(name)
+  load()
+  local colorscheme = by_name[name]
+  return colorscheme and colorscheme.bg_type
+end
+
 ---@return table<string, Repo>
 function M.repos()
   load()

@@ -32,8 +32,10 @@ One responsibility per file. Every module is a plain table (`local M = {}` …
 | File | Responsibility |
 | --- | --- |
 | `lua/theme/init.lua` | Public entry: `setup(opts)` (delegates to config, registers the `VimEnter` random apply) and `command(args)` (dispatches `:Theme`). |
-| `lua/theme/config.lua` | Options only: `DEFAULTS.random_pool.{include,exclude}` and the deep-merged `M.opts`. |
-| `lua/theme/pool.lua` | Scans `runtimepath` for themes, resolves pool specs (`#all`, `#builtin`, plain names), computes the random pool, and applies a random theme. |
+| `lua/theme/config.lua` | Options only: the `DEFAULTS` tree (slots, `random`, `time`) and the deep-merged `M.opts`. |
+| `lua/theme/pool.lua` | Scans `runtimepath` for themes, resolves pool specs (`#all`, `#builtin`, plain names), computes the random pool, filters it by background, and runs the startup decision. |
+| `lua/theme/slot.lua` | The persisted light/dark slots: read/write `stdpath("state")/theme.json`, remember an applied theme, resolve a slot (`opts` > remembered > `default`). |
+| `lua/theme/time.lua` | Day or night, from NOAA's solar position (`time.latitude`/`time.longitude`) or a fixed 06:00-18:00 local window. |
 | `lua/theme/data.lua` | Lazy-loads `lua/theme/hl.json`, carries the dataset's `---@class` schema annotations, and answers highlight-group queries by colorscheme name. |
 | `lua/theme/colorscheme.lua` | `apply(name)` (pcall + notify, never raises) and `current()` (`vim.g.colors_name`). |
 | `lua/theme/install.lua` | Install/update/uninstall for theme.nvim's own pack dir: `dir`, `installed`, `status`, and the async clone jobs. |
@@ -93,18 +95,25 @@ rows with the lookup already applied, so `row.hlgs` is the resolved table.
 
 ## Runtime flows
 
-### Startup random apply
+### Startup decision
 
 ```
 require("theme").setup(opts)
   config.setup(opts)                     -- deep-merge over defaults
   nvim_create_autocmd("VimEnter", once)
-    → pool.apply_random()
-        randomseed(...)                  -- reseeded per call
-        pool = pool.random_pool()        -- include − exclude − current, deduped
-        pool == {} → notify WARN and stop
-        else cs.apply(pool[math.random(#pool)])
+    → pool.startup()
+        random.enable → pick_random()
+            randomseed(...)              -- reseeded per call
+            pool = pool.random_pool()    -- include − exclude − current, then filter
+            pool == {} → notify WARN and stop
+            else cs.apply(pool[math.random(#pool)])
+        else day = not time.enable or time.is_day()
+             cs.apply(slot.resolve(day and "light" or "dark"))
+                 opts.<slot> (must exist) > remembered slot > "default"
 ```
+
+`:Theme random` reaches the same `pick_random()` without the slot branch, so it
+never consults the persisted theme.
 
 ### `:Theme` dispatch
 
@@ -114,8 +123,30 @@ require("theme").setup(opts)
 | `args` | Action |
 | --- | --- |
 | `nil` (no argument) | `require("theme.ui").open()` |
-| `{ "random" }` | `require("theme.pool").apply_random()` |
+| `{ "random" }` | `require("theme.pool").pick_random()` |
 | anything else | `vim.notify(... WARN)` |
+
+### Persisted light/dark slots (`slot.lua`)
+
+Two slots on disk: `stdpath("state")/theme.json` holding
+`{ light?: name, dark?: name }`. Both writers pass through `apply`, so a failed
+colorscheme is never remembered.
+
+| Writer | When | Slot |
+| --- | --- | --- |
+| `slot.remember(name, bg)` from `ui.apply_cs` | `<CR>` on a colorscheme row | `row.bg`, i.e. the row's own variant |
+| `slot.remember(name)` from the picker | telescope select | the dataset's `bg_type` |
+| `slot.remember(name)` with neither | a theme the dataset does not carry | measured: WCAG luminance of the applied `Normal.bg`, `> 0.5` is light |
+
+`"both"` halves both slots. `M.read()` caches the document in memory for the
+session after the first load; `M.write` keeps that cache in sync.
+
+`slot.resolve(bg)` is the read side: `opts.<bg>` (when it names a colorscheme on
+the runtimepath) → the remembered slot (same check) → `"default"`. A value that
+does not resolve to a colorscheme reports an ERROR and falls through to the next
+source rather than applying junk. The existence check is a
+`colors/<name>.{vim,lua}` runtime-file glob, so it sees lazy.nvim's loaded
+plugins but not `both`-style variants the dataset invented.
 
 ### Managing installed themes (`install.lua`)
 
@@ -262,10 +293,11 @@ plugin usually still runs but silently misbehaves.
    `scripts/build_hljson.py` and the `---@class` block in `lua/theme/data.lua`
    are the authoritative schema documentation; keep both in sync with any
    schema change.
-2. **The random pool is a set.** `pool.random_pool()` is the union of every
-   resolved include spec, minus `exclude`, minus the *current* colorscheme, and
-   deduplicated with a `seen` table. Duplicate specs must not inflate a theme's
-   probability of being picked. (The old implementation used
+2. **The random pool is a set, then filtered.** `pool.random_pool()` is the
+   union of every resolved include spec, minus `exclude`, minus the *current*
+   colorscheme, deduplicated with a `seen` table, and finally narrowed by
+   `pool.filter(pool, opts.random.filter)`. Duplicate specs must not inflate a
+   theme's probability of being picked. (The old implementation used
    `vim.tbl_extend("force", …)`, which collided on integer keys and silently
    dropped themes; `pool.lua` uses `vim.list_extend` + dedup instead.)
 3. **`data.lua`'s by-name index is first-writer-wins.** `load()` does
@@ -416,6 +448,7 @@ for _, m in ipairs({
   "theme","theme.config","theme.pool","theme.data","theme.colorscheme",
   "theme.preview","theme.preview_code","theme.ui","theme.ui.render",
   "theme.ui.chrome","theme.ui.list","theme.ui.readme","theme.install",
+  "theme.slot","theme.time",
 }) do require(m) end
 print("modules ok")' -c 'qa!'
 
@@ -424,6 +457,32 @@ nvim --headless -u NONE -c 'set rtp+=.' -c 'lua
 local p = require("theme.pool")
 print("builtin", #p.builtin_themes())
 print("pool #all", #p.random_pool())' -c 'qa!'
+
+# Background filter ("time" follows the sun; run it with filter "none" for the
+# unfiltered pool).
+nvim --headless -u NONE -c 'set rtp+=.' -c 'lua
+local p = require("theme.pool")
+local names = { "PaperColor", "carbonfox", "tokyonight-day" }
+for _, f in ipairs({ "none", "lightonly", "darkonly", "time" }) do
+  print(f, table.concat(p.filter(names, f), ","))
+end' -c 'qa!'
+
+# Slot resolution: opts > remembered > default, with state kept off the real one.
+XDG_STATE_HOME=$PWD/.cache nvim --headless -u NONE -c 'set rtp+=.' -c 'lua
+local s = require("theme.slot")
+print("empty", s.resolve("light"))                -- default
+vim.cmd.colorscheme("morning"); s.remember("morning")
+print("remembered", s.resolve("light"))           -- morning
+require("theme.config").setup({ light = "blue" })
+print("opts wins", s.resolve("light"))            -- blue' -c 'qa!'
+
+# Day/night from the sun: Beijing 2026-03-20 07:00 CST is day, 19:00 is night.
+nvim --headless -u NONE -c 'set rtp+=.' -c 'lua
+local cfg = require("theme.config")
+local t = require("theme.time")
+cfg.setup({ time = { latitude = 39.9042, longitude = 116.4074 } })
+local function at(h) return { year=2026, month=3, day=20, hour=(h-8)%24, min=0, yday=79 } end
+print("07:00 CST", t.is_day(at(7)), "19:00 CST", t.is_day(at(19)))' -c 'qa!'
 
 # Dataset loads and is queryable by colorscheme name.
 nvim --headless -u NONE -c 'set rtp+=.' -c 'lua

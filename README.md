@@ -9,7 +9,7 @@
 - 🗃️ Browse, preview, install, switch between themes from GitHub, without leaving neovim
 - 📄 Repo READMEs rendered inside the panel
 - 🎲 Random theme with customizable options
-- ⏰ Auto light/dark theme switching by time of day (planned)
+- 🌗 Remembers the last light and dark theme, switches by time of day
 
 ## Installation
 
@@ -92,7 +92,7 @@ code tinted with the selected colorscheme.
 theme.nvim manages the themes it installs itself, in its own namespace:
 `stdpath("data")/site/pack/theme/start`. A successful install is `:packadd`-ed
 right away, so the theme is usable in the current session and lands in the
-random pool from the next start on — narrow the pool with `random_pool.exclude`
+random pool from the next start on — narrow the pool with `random.pool.exclude`
 if you want to.
 
 `x` only ever deletes theme.nvim's own copy: on a row that is not ours (a theme
@@ -103,24 +103,90 @@ it back to your own management.
 The panel never installs over a theme your config already provides. Your config
 is never touched, moved, or written to.
 
-### Customize random theme pool
+### Startup theme
 
-On startup, theme.nvim picks a random theme from the **random pool**.
+On startup theme.nvim applies one colorscheme, in this order of precedence:
+
+1. **Random** — `random.enable = true` applies a random theme from the pool
+   (below). It wins over everything else.
+2. **The light/dark slot for the time of day** — when `time.enable` is on (the
+   default), a daytime start applies the last light theme and a night start the
+   last dark one. With `time.enable = false` the light slot is always used.
+3. **`default`** — the fallback when a slot resolves to nothing.
+
+#### The persisted slots
+
+Applying a colorscheme in the panel (or the telescope picker) remembers it in
+the slot its background belongs to, on disk in `stdpath("state")/theme.json`.
+A `both` colorscheme fills both slots. A theme the dataset does not carry is
+classified by measuring the `Normal` background of the applied colorscheme.
+
+`opts.light` / `opts.dark` override the remembered value unconditionally. The
+field is a bare colorscheme name; if it does not name a colorscheme on the
+runtimepath, theme.nvim reports an error and falls through to the next source.
+
+```lua
+opts = {
+  light = "tokyonight-day",   -- overrides the remembered light theme
+  dark = "tokyonight-night",  -- same for dark
+}
+```
+
+Resolution order per slot: `opts.<slot>` → the remembered theme → `default`.
+
+#### Day/night switching
+
+`time.enable` (default `true`) switches which slot startup uses. Give
+coordinates to follow the sun; without them the day is a fixed 06:00-18:00
+local window.
+
+```lua
+opts = {
+  time = {
+    enable = true,
+    latitude = 39.9042,    -- omit both to use the fixed window
+    longitude = 116.4074,
+  },
+}
+```
+
+Only startup is decided — theme.nvim never re-applies a theme mid-session
+because time passed.
+
+### Random themes
+
+Disabled by default. `random.enable` outranks the persisted slots entirely.
 
 Random pool = `include` - `exclude` - the current theme, deduplicated. Both
 sides take theme names or predefined tags starting with `#`. The defaults are
 `include = { "#all" }` and `exclude = {}`.
 
-For example, if you want to randomly pick theme from all themes except neovim built-in theme `default` and `blue`:
+`random.filter` narrows the pool down to one background:
+
+| Filter | Pool |
+| --- | --- |
+| `"time"` (default) | The half matching the time of day, so a daytime start picks a light theme |
+| `"lightonly"` | Light themes only |
+| `"darkonly"` | Dark themes only |
+| `"none"` | No filter at all |
 
 ```lua
 opts = {
-  random_pool = {
-    include = { "#all" },
-    exclude = { "default", "blue" },
+  random = {
+    enable = true,
+    filter = "darkonly",
+    pool = {
+      include = { "#all" },
+      exclude = { "default", "blue" },
+    },
   }
 }
 ```
+
+`"time"` follows the sun, so it filters against whatever the pool rules already
+picked. A theme the dataset does not know has no detectable background and is
+kept by `"none"` only; a filter that empties the pool warns and applies
+nothing.
 
 Available tags:
 
@@ -153,4 +219,6 @@ Any suggestions and contributions are welcome. Feel free to open an issue or sub
 - [x] Install / update / remove themes from the panel
 - [x] Filter and sort the repo and colorscheme lists
 - [x] Live README in the repo preview
-- [ ] Light/dark theme detection & time-based switching
+- [x] Persisted light/dark slots, options override
+- [x] Day/night switching of the startup slot
+- [x] Random theme filter by background

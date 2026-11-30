@@ -14,6 +14,7 @@ local chrome = require("theme.ui.chrome")
 local preview = require("theme.preview")
 local install = require("theme.install")
 local cs = require("theme.colorscheme")
+local slot = require("theme.slot")
 
 local B = 1             -- border cost per side of a bordered float
 local GAP_X = 1         -- blank columns between the left column and the preview
@@ -477,7 +478,7 @@ function M.apply_cs(state)
     if row.bg ~= "" and vim.o.background ~= row.bg then
       vim.o.background = row.bg
     end
-    cs.apply(row.name)
+    if cs.apply(row.name) then slot.remember(row.name, row.bg) end
   end
 
   local status = item_status(item)

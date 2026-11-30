@@ -3,6 +3,9 @@ local M = {}
 
 local cfg = require("theme.config")
 local cs = require("theme.colorscheme")
+local data = require("theme.data")
+local slot = require("theme.slot")
+local time = require("theme.time")
 
 local scanned = false
 local builtin, installed = {}, {}
@@ -73,30 +76,67 @@ end
 ---@return string[]
 function M.random_pool()
   local excluded = {}
-  for _, name in ipairs(resolve_all(cfg.opts.random_pool.exclude)) do
+  for _, name in ipairs(resolve_all(cfg.opts.random.pool.exclude)) do
     excluded[name] = true
   end
   excluded[cs.current()] = true
 
   local pool, seen = {}, {}
-  for _, name in ipairs(resolve_all(cfg.opts.random_pool.include)) do
+  for _, name in ipairs(resolve_all(cfg.opts.random.pool.include)) do
     if not excluded[name] and not seen[name] then
       seen[name] = true
       pool[#pool + 1] = name
     end
   end
   -- TODO(R6): drop disliked themes here
-  return pool
+  return M.filter(pool, cfg.opts.random.filter)
 end
 
-function M.apply_random()
+--- Keep only the themes whose background matches `filter`.
+---
+--- "time" asks the sun (a symmetric filter), so it halves whatever the pool
+--- rules already picked; "lightonly"/"darkonly" are the fixed halves and
+--- "none" filters nothing. A theme the dataset does not carry has no known
+--- background and is kept by "none" only.
+---@param names string[]
+---@param filter string "time"|"lightonly"|"darkonly"|"none"
+---@return string[]
+function M.filter(names, filter)
+  if filter == "none" then return names end
+  local want = filter == "lightonly" and "light"
+    or filter == "darkonly" and "dark"
+    or time.is_day() and "light" or "dark"
+
+  local kept = {}
+  for _, name in ipairs(names) do
+    local bg = data.bg_type(name)
+    if bg == want or bg == "both" then kept[#kept + 1] = name end
+  end
+  return kept
+end
+
+--- Pick a startup theme and apply it.
+---
+--- `random.enable` wins over the light/dark slots: it filters the random pool by
+--- `random.filter` and applies one of it. Otherwise the slot for the time of day
+--- (or the light slot when `time.enable` is off) is resolved and applied,
+--- falling back to `default` at the end of the chain.
+function M.startup()
+  if cfg.opts.random.enable then return M.pick_random() end
+  local day = not cfg.opts.time.enable or time.is_day()
+  cs.apply(slot.resolve(day and "light" or "dark"))
+end
+
+--- Apply a random theme from the pool, narrowed by `random.filter`.
+function M.pick_random()
   math.randomseed(math.floor(vim.uv.hrtime() * vim.fn.getpid()) % 2147483647)
   local pool = M.random_pool()
   if #pool == 0 then
-    vim.notify("theme: no themes in random pool", vim.log.levels.WARN)
+    vim.notify(("theme: no themes in the random pool (filter: %s)")
+      :format(cfg.opts.random.filter), vim.log.levels.WARN)
     return
   end
-  cs.apply(pool[math.random(#pool)])
+  return cs.apply(pool[math.random(#pool)])
 end
 
 return M

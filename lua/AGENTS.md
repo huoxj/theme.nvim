@@ -25,11 +25,17 @@ invariants; this file is the editing checklist.
 
 ## Invariants to preserve
 
-- **`theme.pool.random_pool()` is a set:** the union of every resolved
-  `include` spec, minus `exclude`, minus `colorscheme.current()`, deduplicated
-  with a `seen` table. Never merge arrays with `vim.tbl_extend("force", …)` —
+- **`theme.pool.random_pool()` is a set, then filtered:** the union of every
+  resolved `include` spec, minus `exclude`, minus `colorscheme.current()`,
+  deduplicated with a `seen` table, then narrowed by `pool.filter(names,
+  opts.random.filter)`. Never merge arrays with `vim.tbl_extend("force", …)` —
   integer keys collide and silently drop themes. `pool.lua` uses
   `vim.list_extend` + dedup deliberately.
+- **`slot.resolve(bg)` is `opts.<bg>` > remembered > `"default"`,** and each
+  source must name a `colors/<name>.{vim,lua}` file before it is applied — a bad
+  value reports an ERROR and falls through instead of applying junk. Both apply
+  surfaces (`ui.apply_cs`, the picker) call `slot.remember` only when
+  `cs.apply` returned true, so a failed colorscheme is never persisted.
 - **`#all` / `#builtin` resolve in `pool.lua`, not `config.lua`.** `config.lua`
   only stores options; the tag names appear there as a comment.
 - **Builtin vs installed** is decided by whether the `colors/*` file path is

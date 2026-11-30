@@ -11,6 +11,7 @@ local previewers = require("telescope.previewers")
 local pool = require("theme.pool")
 local data = require("theme.data")
 local cs = require("theme.colorscheme")
+local slot = require("theme.slot")
 local preview = require("theme.preview")
 
 local function entry_maker(name)
@@ -47,7 +48,7 @@ function M.pick(opts)
       actions.select_default:replace(function()
         local name = action_state.get_selected_entry().value
         actions.close(prompt_bufnr)
-        cs.apply(name)
+        if cs.apply(name) then slot.remember(name) end
       end)
       return true
     end,

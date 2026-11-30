@@ -12,9 +12,11 @@ optional dependency and is needed only for the picker.
 ## Layout
 
 ```
-lua/theme/init.lua          setup(opts) + command(args); VimEnter random apply
-lua/theme/config.lua        options only (random_pool.{include,exclude})
-lua/theme/pool.lua          rtp scan + #tag/name resolution + random pick
+lua/theme/init.lua          setup(opts) + command(args); VimEnter startup decision
+lua/theme/config.lua        options only (light/dark slots, random.*, time.*)
+lua/theme/pool.lua          rtp scan + #tag/name resolution + random pick + filter
+lua/theme/slot.lua          persisted light/dark slots: remember + resolve
+lua/theme/time.lua          day/night from the sun (or a fixed local window)
 lua/theme/data.lua          lazy hl.json load + schema annotations + by-name index
 lua/theme/colorscheme.lua   apply(name) pcall + current()
 lua/theme/install.lua       our pack dir: installed + status + async jobs
@@ -42,8 +44,13 @@ docs/architecture.md        module map, data flow, invariants, headless testing
 | `:Theme random` | Apply a random theme from the random pool. |
 | `:Telescope themes` | Pick a theme from every theme on `runtimepath` (needs telescope). |
 
-User configuration is `require("theme").setup({ random_pool = { include = …, exclude = … } })`,
-where entries are theme names or the tags `#all` / `#builtin`.
+User configuration is
+`require("theme").setup({ light = …, dark = …, random = { enable = …,
+pool = { include = …, exclude = … }, filter = … }, time = { enable = …,
+latitude = …, longitude = … } })`. The slot fields are bare colorscheme names;
+the pool entries are theme names or the tags `#all` / `#builtin`. Startup
+precedence is `random.enable` → the light/dark slot for the time of day →
+`default`.
 
 ## Where the invariants live
 
