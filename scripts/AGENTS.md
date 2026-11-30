@@ -45,7 +45,8 @@ with the sampler and are not reproducible.
   (network errors retry every 5 s; an HTTP error such as 404 skips the repo).
 - Captures the repo's README text into `repo.readme` (first of `README.md`,
   `README.rst`, `README`, `readme.md`; capped at `README_MAX` = 8000 chars, `""`
-  when none). The panel shows it in the repo preview.
+  when none). Legacy field: no UI path reads it (the panel fetches the README
+  live), but it stays in the schema so older datasets remain loadable.
 - Colorscheme names come from `colors/*.{vim,lua}` (basename, no extension).
 - Each name is sampled once per forced background (`light`, `dark`).
 - A colorscheme that fails to sample (non-zero exit, missing markers, bad JSON)

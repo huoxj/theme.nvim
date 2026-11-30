@@ -9,7 +9,7 @@
 - 🗃️ Browse, preview, install, switch between themes from GitHub, without leaving neovim
 - 📄 Repo READMEs rendered inside the panel
 - 🎲 Random theme with customizable options
-- ⏰ Auto light/dark theme detect and switching based on system time (planned)
+- ⏰ Auto light/dark theme switching by time of day (planned)
 
 ## Installation
 
@@ -27,7 +27,7 @@ return {
 
 ## Requirements
 
-- Neovim >= 0.9
+- Neovim >= 0.11
 - git
 - curl
 - markview.nvim (optional, for README rendering)

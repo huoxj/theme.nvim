@@ -11,8 +11,9 @@
 #                 hlgs: { "light"?: Hlgs, "dark"?: Hlgs } }
 #
 # readme is the repo's README text, verbatim, capped at README_MAX characters
-# ("" when the repo ships none). The panel shows it in the repo preview and
-# falls back to the wrapped description for datasets built without it.
+# ("" when the repo ships none). Legacy: no UI path reads it any more -- the
+# panel fetches the README live (ui/readme.lua) and falls back to an info card
+# built from the rest of this record. Kept so older datasets stay loadable.
 
 import re
 import http.client

@@ -52,8 +52,10 @@ One responsibility per file. Every module is a plain table (`local M = {}` …
 
 ## Data flow
 
-The dataset is built offline and shipped in the repo; nothing in the runtime
-path talks to GitHub.
+The dataset is built offline and shipped in the repo, so browsing and previewing
+colorschemes never touches the network. The one runtime exception is the repos
+pane's live README (`ui/readme.lua`), which `curl`s the raw GitHub URL of the
+selected repo.
 
 ```
 scripts/build_hljson.py
