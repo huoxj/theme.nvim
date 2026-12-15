@@ -1,14 +1,13 @@
 -- The persisted light/dark colorscheme slots.
 --
 -- Two writers: the panel (and the picker) remember whatever they apply, keyed by
--- that colorscheme's background; `opts.light`/`opts.dark` override the stored
--- value unconditionally. Resolution is explicit opts > remembered > `default`.
+-- that colorscheme's background; `opts.light_override`/`opts.dark_override`
+-- replace the value read from the matching slot. Resolution is override >
+-- remembered > nil.
 local M = {}
 
 local cfg = require("theme.config")
 local data = require("theme.data")
-
-local DEFAULT = "default"
 
 local function path()
   return vim.fs.joinpath(vim.fn.stdpath("state"), "theme.json")
@@ -78,15 +77,17 @@ function M.remember(name, bg)
   write(slots)
 end
 
---- The colorscheme to apply for `bg`, reporting a bad slot and falling through.
+--- The colorscheme to apply for `bg`, or nil when the slot is empty or invalid.
+--- An invalid override reports an error and stops instead of falling through.
 ---@param bg "light"|"dark"
----@return string
+---@return string?
 function M.resolve(bg)
-  local explicit = cfg.opts[bg]
-  if explicit then
-    if M.exists(explicit) then return explicit end
-    vim.notify(("theme: opts.%s = '%s' is not a colorscheme"):format(bg, explicit),
+  local override = cfg.opts[bg .. "_override"]
+  if override then
+    if M.exists(override) then return override end
+    vim.notify(("theme: %s_override = '%s' is not a colorscheme"):format(bg, override),
       vim.log.levels.ERROR)
+    return nil
   end
 
   local remembered = M.read()[bg]
@@ -96,7 +97,7 @@ function M.resolve(bg)
       vim.log.levels.ERROR)
   end
 
-  return DEFAULT
+  return nil
 end
 
 return M

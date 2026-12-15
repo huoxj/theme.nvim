@@ -31,11 +31,17 @@ invariants; this file is the editing checklist.
   opts.random.filter)`. Never merge arrays with `vim.tbl_extend("force", …)` —
   integer keys collide and silently drop themes. `pool.lua` uses
   `vim.list_extend` + dedup deliberately.
-- **`slot.resolve(bg)` is `opts.<bg>` > remembered > `"default"`,** and each
-  source must name a `colors/<name>.{vim,lua}` file before it is applied — a bad
-  value reports an ERROR and falls through instead of applying junk. Both apply
-  surfaces (`ui.apply_cs`, the picker) call `slot.remember` only when
-  `cs.apply` returned true, so a failed colorscheme is never persisted.
+- **`slot.resolve(bg)` is `<bg>_override` > remembered > nil,** and each source
+  must name a `colors/<name>.{vim,lua}` file before it is applied — an invalid
+  override reports an ERROR and returns nil without trying the remembered
+  value; a missing remembered theme reports an ERROR and returns nil. Returning
+  nil applies nothing; there is no `default` fallback. Both apply surfaces
+  (`ui.apply_cs`, the picker) call `slot.remember` only when `cs.apply` returned
+  true, so a failed colorscheme is never persisted.
+- **Startup is a single `opts.startup` choice.** `noop` does nothing; `time`
+  maps through `time.is_day()` to `light`/`dark`; `light`/`dark` pick that slot
+  directly; `random` calls the existing `pick_random()`; unknown values warn and
+  stop. Overrides replace the value read from a slot and never change the mode.
 - **`#all` / `#builtin` resolve in `pool.lua`, not `config.lua`.** `config.lua`
   only stores options; the tag names appear there as a comment.
 - **Builtin vs installed** is decided by whether the `colors/*` file path is

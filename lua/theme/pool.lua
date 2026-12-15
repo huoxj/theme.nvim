@@ -115,16 +115,26 @@ function M.filter(names, filter)
   return kept
 end
 
---- Pick a startup theme and apply it.
+--- Pick a startup theme according to `opts.startup` and apply it.
 ---
---- `random.enable` wins over the light/dark slots: it filters the random pool by
---- `random.filter` and applies one of it. Otherwise the slot for the time of day
---- (or the light slot when `time.enable` is off) is resolved and applied,
---- falling back to `default` at the end of the chain.
+--- `time` picks the light/dark slot for the time of day; `light`/`dark` pick
+--- that slot directly; `random` uses the random pool; `noop` applies nothing.
+--- An empty or invalid slot applies nothing.
 function M.startup()
-  if cfg.opts.random.enable then return M.pick_random() end
-  local day = not cfg.opts.time.enable or time.is_day()
-  cs.apply(slot.resolve(day and "light" or "dark"))
+  local mode = cfg.opts.startup
+  if mode == nil then mode = "time" end
+  if mode == "noop" then return end
+  if mode == "random" then return M.pick_random() end
+  if mode == "time" then
+    mode = time.is_day() and "light" or "dark"
+  end
+  if mode ~= "light" and mode ~= "dark" then
+    vim.notify(("theme: unknown startup mode: %s"):format(tostring(mode)),
+      vim.log.levels.WARN)
+    return
+  end
+  local name = slot.resolve(mode)
+  if name then cs.apply(name) end
 end
 
 --- Apply a random theme from the pool, narrowed by `random.filter`.

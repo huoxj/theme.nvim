@@ -4,16 +4,16 @@ Orientation for AI maintainers working in this repository.
 
 ## What this is
 
-theme.nvim is a Neovim colorscheme manager: it applies a random theme at
-startup, and provides a floating panel and a telescope picker for browsing and
-live-previewing themes. Neovim 0.11+ is required. `telescope.nvim` is the only
+theme.nvim is a Neovim colorscheme manager: it applies a theme at startup
+according to `opts.startup`, and provides a floating panel and a telescope
+picker for browsing and live-previewing themes. Neovim 0.11+ is required. `telescope.nvim` is the only
 optional dependency and is needed only for the picker.
 
 ## Layout
 
 ```
 lua/theme/init.lua          setup(opts) + command(args); VimEnter startup decision
-lua/theme/config.lua        options only (light/dark slots, random.*, time.*)
+lua/theme/config.lua        options only (startup, light/dark overrides, random.*, time.*)
 lua/theme/pool.lua          rtp scan + #tag/name resolution + random pick + filter
 lua/theme/slot.lua          persisted light/dark slots: remember + resolve
 lua/theme/time.lua          day/night from the sun (or a fixed local window)
@@ -45,18 +45,21 @@ docs/architecture.md        module map, data flow, invariants, headless testing
 | `:Telescope themes` | Pick a theme from every theme on `runtimepath` (needs telescope). |
 
 User configuration is
-`require("theme").setup({ light = …, dark = …, random = { enable = …,
-pool = { include = …, exclude = … }, filter = … }, time = { enable = …,
-latitude = …, longitude = … } })`. The slot fields are bare colorscheme names;
-the pool entries are theme names or the tags `#all` / `#builtin`. Startup
-precedence is `random.enable` → the light/dark slot for the time of day →
-`default`.
+`require("theme").setup({ startup = …, light_override = …, dark_override = …, random = { pool = { include = …, exclude = … }, filter = … }, time = { latitude = …, longitude = … } })`.
+`startup` is `"noop" | "time" | "light" | "dark" | "random"` (default
+`"time"`). The override fields are bare colorscheme names; the pool entries are
+theme names or the tags `#all` / `#builtin`. `slot.resolve(bg)` is
+`override > remembered > nil`; an empty or invalid slot applies nothing.
 
 ## Where the invariants live
 
 Read `docs/architecture.md` before changing behavior — it holds the full
 module map, data flow, and the numbered invariants/gotchas. The short version:
 
+- **Startup is a single `startup` decision.** `noop` does nothing; `time` picks
+  light/dark by the clock; `light`/`dark` pick that slot; `random` uses the
+  random pool. Empty or invalid slots apply nothing (no `default` fallback),
+  and overrides never change the mode `startup` selects.
 - **`lua/theme/hl.json` is generated.** Rebuild it with
   `python3 scripts/build_hljson.py`; never hand-edit it. Its schema is
   documented by the header comment in `scripts/build_hljson.py` and the

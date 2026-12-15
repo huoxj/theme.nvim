@@ -10,11 +10,12 @@ distill the conventions and the pipeline contract for day-to-day editing.
 
 ## What the plugin does
 
-theme.nvim picks a random colorscheme at startup and lets you browse and preview
+theme.nvim applies a colorscheme at startup and lets you browse and preview
 themes without leaving your current colorscheme:
 
-- **Random on startup** — `setup()` registers a one-shot `VimEnter` autocmd that
-  applies a random theme from a configurable pool.
+- **Startup theme** — `setup()` registers a one-shot `VimEnter` autocmd that
+  applies a theme according to `opts.startup` (`noop` / `time` / `light` /
+  `dark` / `random`).
 - **`:Theme`** — opens a three-pane floating panel: harvested GitHub theme repos
   (by stars), their colorschemes, and a context-following preview (a repo's
   README, or the sample code tinted with the selected colorscheme).
@@ -22,7 +23,7 @@ themes without leaving your current colorscheme:
 - **`:Telescope themes`** — telescope picker over every theme on `runtimepath`.
 
 The only hard dependency is Neovim 0.11+. `telescope.nvim` is optional and only
-needed for the picker; the panel and random-startup paths do not touch it.
+needed for the picker; the panel and startup paths do not touch it.
 
 ## Module map
 
@@ -31,10 +32,10 @@ One responsibility per file. Every module is a plain table (`local M = {}` …
 
 | File | Responsibility |
 | --- | --- |
-| `lua/theme/init.lua` | Public entry: `setup(opts)` (delegates to config, registers the `VimEnter` random apply) and `command(args)` (dispatches `:Theme`). |
-| `lua/theme/config.lua` | Options only: the `DEFAULTS` tree (slots, `random`, `time`) and the deep-merged `M.opts`. |
+| `lua/theme/init.lua` | Public entry: `setup(opts)` (delegates to config, registers the `VimEnter` startup apply) and `command(args)` (dispatches `:Theme`). |
+| `lua/theme/config.lua` | Options only: the `DEFAULTS` tree (`startup`, overrides, `random`, `time`) and the deep-merged `M.opts`. |
 | `lua/theme/pool.lua` | Scans `runtimepath` for themes, resolves pool specs (`#all`, `#builtin`, plain names), computes the random pool, filters it by background, and runs the startup decision. |
-| `lua/theme/slot.lua` | The persisted light/dark slots: read/write `stdpath("state")/theme.json`, remember an applied theme, resolve a slot (`opts` > remembered > `default`). |
+| `lua/theme/slot.lua` | The persisted light/dark slots: read/write `stdpath("state")/theme.json`, remember an applied theme, resolve a slot (`override` > remembered > nil). |
 | `lua/theme/time.lua` | Day or night, from NOAA's solar position (`time.latitude`/`time.longitude`) or a fixed 06:00-18:00 local window. |
 | `lua/theme/data.lua` | Lazy-loads `lua/theme/hl.json`, carries the dataset's `---@class` schema annotations, and answers highlight-group queries by colorscheme name. |
 | `lua/theme/colorscheme.lua` | `apply(name)` (pcall + notify, never raises) and `current()` (`vim.g.colors_name`). |
@@ -102,14 +103,19 @@ require("theme").setup(opts)
   config.setup(opts)                     -- deep-merge over defaults
   nvim_create_autocmd("VimEnter", once)
     → pool.startup()
-        random.enable → pick_random()
+        startup == "noop" → stop
+        startup == "random" → pick_random()
             randomseed(...)              -- reseeded per call
             pool = pool.random_pool()    -- include − exclude − current, then filter
             pool == {} → notify WARN and stop
             else cs.apply(pool[math.random(#pool)])
-        else day = not time.enable or time.is_day()
-             cs.apply(slot.resolve(day and "light" or "dark"))
-                 opts.<slot> (must exist) > remembered slot > "default"
+        startup == "time" → mode = time.is_day() and "light" or "dark"
+        startup == "light"|"dark" → mode = startup
+        unknown startup → notify WARN and stop
+        name = slot.resolve(mode)
+            <mode>_override (must exist) > remembered slot (must exist) > nil
+        name == nil → apply nothing (no `default` fallback)
+        else cs.apply(name)
 ```
 
 `:Theme random` reaches the same `pick_random()` without the slot branch, so it
@@ -141,12 +147,15 @@ colorscheme is never remembered.
 `"both"` halves both slots. `M.read()` caches the document in memory for the
 session after the first load; `M.write` keeps that cache in sync.
 
-`slot.resolve(bg)` is the read side: `opts.<bg>` (when it names a colorscheme on
-the runtimepath) → the remembered slot (same check) → `"default"`. A value that
-does not resolve to a colorscheme reports an ERROR and falls through to the next
-source rather than applying junk. The existence check is a
-`colors/<name>.{vim,lua}` runtime-file glob, so it sees lazy.nvim's loaded
-plugins but not `both`-style variants the dataset invented.
+`slot.resolve(bg)` is the read side: `opts.<bg>_override` (when it names a
+colorscheme on the runtimepath) → the remembered slot (same check) → nil.
+`light_override` / `dark_override` replace the slot value without changing the
+mode selected by `startup`. An invalid override reports an ERROR and returns
+nil without trying the remembered value; a missing remembered theme reports an
+ERROR and returns nil. A nil resolve applies nothing — there is no `default`
+fallback. The existence check is a `colors/<name>.{vim,lua}` runtime-file glob,
+so it sees lazy.nvim's loaded plugins but not `both`-style variants the dataset
+invented.
 
 ### Managing installed themes (`install.lua`)
 
@@ -417,6 +426,13 @@ plugin usually still runs but silently misbehaves.
     next `sync()` rebuild anyway. A repos filter change and every finished job
     call it, and `refresh()` (statuses + the pack dir scan) must be cleared by
     anything that changes the filesystem.
+25. **Startup is a single `opts.startup` decision.** `noop` does nothing;
+    `time` maps to `light`/`dark` via `time.is_day()`; `light`/`dark` select
+    that slot directly; `random` runs the existing random pick; unknown values
+    warn and stop. `slot.resolve(bg)` is `override > remembered > nil` and an
+    empty or invalid slot applies nothing — never `default` or the other slot.
+    `light_override`/`dark_override` change only the value read from a slot, not
+    the mode `startup` selects.
 
 ## Headless testing
 
@@ -467,14 +483,28 @@ for _, f in ipairs({ "none", "lightonly", "darkonly", "time" }) do
   print(f, table.concat(p.filter(names, f), ","))
 end' -c 'qa!'
 
-# Slot resolution: opts > remembered > default, with state kept off the real one.
+# Slot resolution: override > remembered > nil, with state kept off the real one.
 XDG_STATE_HOME=$PWD/.cache nvim --headless -u NONE -c 'set rtp+=.' -c 'lua
 local s = require("theme.slot")
-print("empty", s.resolve("light"))                -- default
+print("empty", s.resolve("light"))                -- nil
 vim.cmd.colorscheme("morning"); s.remember("morning")
 print("remembered", s.resolve("light"))           -- morning
-require("theme.config").setup({ light = "blue" })
-print("opts wins", s.resolve("light"))            -- blue' -c 'qa!'
+require("theme.config").setup({ light_override = "blue" })
+print("override wins", s.resolve("light"))        -- blue
+require("theme.config").setup({ light_override = "missing" })
+print("bad override", s.resolve("light"))         -- nil' -c 'qa!'
+
+# Startup modes: noop leaves the current theme alone; light applies the light slot.
+XDG_STATE_HOME=$PWD/.cache nvim --headless -u NONE -c 'set rtp+=.' -c 'lua
+local p = require("theme.pool")
+local s = require("theme.slot")
+local cfg = require("theme.config")
+vim.cmd.colorscheme("blue")
+cfg.setup({ startup = "noop" }); p.startup()
+print("noop", vim.g.colors_name)                 -- blue
+s.remember("morning", "light")
+cfg.setup({ startup = "light" }); p.startup()
+print("light", vim.g.colors_name)                -- morning' -c 'qa!'
 
 # Day/night from the sun: Beijing 2026-03-20 07:00 CST is day, 19:00 is night.
 nvim --headless -u NONE -c 'set rtp+=.' -c 'lua

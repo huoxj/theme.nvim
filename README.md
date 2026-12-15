@@ -19,6 +19,7 @@
 return {
   "huoxj/theme.nvim",
   lazy = false,
+  opts = {},
   dependencies = {
     "OXY2DEV/markview.nvim", -- optional README renderer
   },
@@ -105,46 +106,50 @@ is never touched, moved, or written to.
 
 ### Startup theme
 
-On startup theme.nvim applies one colorscheme, in this order of precedence:
+`startup` chooses what happens when Neovim starts. The default is `"time"`.
 
-1. **Random** — `random.enable = true` applies a random theme from the pool
-   (below). It wins over everything else.
-2. **The light/dark slot for the time of day** — when `time.enable` is on (the
-   default), a daytime start applies the last light theme and a night start the
-   last dark one. With `time.enable = false` the light slot is always used.
-3. **`default`** — the fallback when a slot resolves to nothing.
+| Value | Effect |
+| --- | --- |
+| `"noop"` | Do nothing. |
+| `"time"` | Apply your light or dark theme according to the time of day. |
+| `"light"` | Apply your light theme. |
+| `"dark"` | Apply your dark theme. |
+| `"random"` | Apply a random theme from the random pool. |
 
-#### The persisted slots
+Applying a colorscheme in the panel (or the telescope picker) remembers it as
+your current light or dark theme. Manual `:colorscheme` calls are not
+remembered. A colorscheme with both light and dark variants is remembered for
+both.
 
-Applying a colorscheme in the panel (or the telescope picker) remembers it in
-the slot its background belongs to, on disk in `stdpath("state")/theme.json`.
-A `both` colorscheme fills both slots. A theme the dataset does not carry is
-classified by measuring the `Normal` background of the applied colorscheme.
+If no theme is available for the chosen mode, startup leaves your current
+colorscheme alone.
 
-`opts.light` / `opts.dark` override the remembered value unconditionally. The
-field is a bare colorscheme name; if it does not name a colorscheme on the
-runtimepath, theme.nvim reports an error and falls through to the next source.
+#### Fixed light and dark themes
+
+`light_override` and `dark_override` force the theme used for that mode at
+startup, without changing which mode `startup` selects.
 
 ```lua
 opts = {
-  light = "tokyonight-day",   -- overrides the remembered light theme
-  dark = "tokyonight-night",  -- same for dark
+  startup = "time",
+  light_override = "tokyonight-day",
+  dark_override = "tokyonight-night",
 }
 ```
 
-Resolution order per slot: `opts.<slot>` → the remembered theme → `default`.
+If an override names a colorscheme that is not on `runtimepath`, theme.nvim
+reports an error and applies nothing.
 
 #### Day/night switching
 
-`time.enable` (default `true`) switches which slot startup uses. Give
-coordinates to follow the sun; without them the day is a fixed 06:00-18:00
-local window.
+With `startup = "time"`, give coordinates to follow the sun; without them the
+day is a fixed 06:00-18:00 local window.
 
 ```lua
 opts = {
+  startup = "time",
   time = {
-    enable = true,
-    latitude = 39.9042,    -- omit both to use the fixed window
+    latitude = 39.9042,
     longitude = 116.4074,
   },
 }
@@ -155,7 +160,12 @@ because time passed.
 
 ### Random themes
 
-Disabled by default. `random.enable` outranks the persisted slots entirely.
+Random startup is disabled by default. Set `startup = "random"` to apply a
+random theme at startup, or use `:Theme random`.
+
+> [!WARNING]
+> The random feature needs a refactor. It is still usable, but may contain bugs
+> and its behavior may change.
 
 Random pool = `include` - `exclude` - the current theme, deduplicated. Both
 sides take theme names or predefined tags starting with `#`. The defaults are
@@ -172,8 +182,8 @@ sides take theme names or predefined tags starting with `#`. The defaults are
 
 ```lua
 opts = {
+  startup = "random",
   random = {
-    enable = true,
     filter = "darkonly",
     pool = {
       include = { "#all" },
