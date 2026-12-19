@@ -59,7 +59,8 @@ module map, data flow, and the numbered invariants/gotchas. The short version:
 - **Startup is a single `startup` decision.** `noop` does nothing; `time` picks
   light/dark by the clock; `light`/`dark` pick that slot; `random` uses the
   random pool. Empty or invalid slots apply nothing (no `default` fallback),
-  and overrides never change the mode `startup` selects.
+  and overrides never change the mode `startup` selects. Applying a resolved
+  startup theme sets `vim.o.background` to the selected mode.
 - **`lua/theme/hl.json` is generated.** Rebuild it with
   `python3 scripts/build_hljson.py`; never hand-edit it. Its schema is
   documented by the header comment in `scripts/build_hljson.py` and the

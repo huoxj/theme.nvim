@@ -115,7 +115,7 @@ require("theme").setup(opts)
         name = slot.resolve(mode)
             <mode>_override (must exist) > remembered slot (must exist) > nil
         name == nil → apply nothing (no `default` fallback)
-        else cs.apply(name)
+        else background = mode; cs.apply(name)
 ```
 
 `:Theme random` reaches the same `pick_random()` without the slot branch, so it
@@ -432,7 +432,9 @@ plugin usually still runs but silently misbehaves.
     warn and stop. `slot.resolve(bg)` is `override > remembered > nil` and an
     empty or invalid slot applies nothing — never `default` or the other slot.
     `light_override`/`dark_override` change only the value read from a slot, not
-    the mode `startup` selects.
+    the mode `startup` selects. Before applying a resolved startup theme,
+    `vim.o.background` is set to that mode so `both`-variant themes render the
+    slot's half.
 
 ## Headless testing
 
@@ -503,8 +505,9 @@ vim.cmd.colorscheme("blue")
 cfg.setup({ startup = "noop" }); p.startup()
 print("noop", vim.g.colors_name)                 -- blue
 s.remember("morning", "light")
+vim.o.background = "dark"
 cfg.setup({ startup = "light" }); p.startup()
-print("light", vim.g.colors_name)                -- morning' -c 'qa!'
+print("light", vim.g.colors_name, vim.o.background) -- morning light' -c 'qa!'
 
 # Day/night from the sun: Beijing 2026-03-20 07:00 CST is day, 19:00 is night.
 nvim --headless -u NONE -c 'set rtp+=.' -c 'lua

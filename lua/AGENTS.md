@@ -42,6 +42,8 @@ invariants; this file is the editing checklist.
   maps through `time.is_day()` to `light`/`dark`; `light`/`dark` pick that slot
   directly; `random` calls the existing `pick_random()`; unknown values warn and
   stop. Overrides replace the value read from a slot and never change the mode.
+  Before applying a resolved light/dark startup theme, set `vim.o.background`
+  to that mode.
 - **`#all` / `#builtin` resolve in `pool.lua`, not `config.lua`.** `config.lua`
   only stores options; the tag names appear there as a comment.
 - **Builtin vs installed** is decided by whether the `colors/*` file path is

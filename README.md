@@ -122,7 +122,8 @@ remembered. A colorscheme with both light and dark variants is remembered for
 both.
 
 If no theme is available for the chosen mode, startup leaves your current
-colorscheme alone.
+colorscheme alone. Otherwise startup also sets `background` to the selected
+`light` or `dark` mode.
 
 #### Fixed light and dark themes
 

@@ -134,7 +134,10 @@ function M.startup()
     return
   end
   local name = slot.resolve(mode)
-  if name then cs.apply(name) end
+  if name then
+    if vim.o.background ~= mode then vim.o.background = mode end
+    cs.apply(name)
+  end
 end
 
 --- Apply a random theme from the pool, narrowed by `random.filter`.
