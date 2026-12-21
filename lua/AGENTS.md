@@ -76,13 +76,16 @@ invariants; this file is the editing checklist.
   title. `M.follow` only re-evaluates the preview when the focused pane is a
   list.
 - **The installer owns exactly one tree.** `lua/theme/install.lua` writes only
-  `stdpath("data")/site/pack/theme/start/<repo-basename>`; installs are atomic
-  (clone to `<dir>.tmp-<pid>` → verify `colors/` → `fs_rename`), and every
-  failure path removes the temp dir. It must not require the UI or telescope.
-- **Status precedence is `shadow > ours > elsewhere > none`**, and "provided
-  elsewhere" ignores runtimepath entries under our pack dir and under
-  `$VIMRUNTIME`. The panel detects conflicts, never adjudicates: `elsewhere`
-  blocks `i`, `shadow` is notified once per open, and `x` removes our copy only.
+  `stdpath("data")/site/pack/theme/start/<owner>_<repo>` (repo's `owner/name`
+  with `/` replaced by `_`); installs are atomic (clone to
+  `<dir>.tmp-<pid>` → verify `colors/` → `fs_rename`), and every failure path
+  removes the temp dir. It must not require the UI or telescope.
+- **Status precedence is `shadow > ours > elsewhere > none`**. `ours` is keyed
+  by `owner_repo`; "provided elsewhere" is a best-effort check for an external
+  runtimepath directory named like the repo basename (ignoring our pack dir and
+  `$VIMRUNTIME`). The panel detects conflicts, never adjudicates: `elsewhere`
+  blocks `i` and hides `x`/`u`, `shadow` is notified once per open, and `x`
+  removes our copy only.
 - **`<CR>` on a colorscheme row applies it.** An `ours`/`shadow`/`elsewhere`
   theme applies immediately; a `none` theme is installed first and applied only
   when the install reports success. The previews themselves still never apply.

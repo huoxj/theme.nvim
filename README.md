@@ -63,8 +63,8 @@ Repos list:
 | `j` / `k` | Move the selection; the colorscheme list and the preview follow. |
 | `Enter` | Go to the colorscheme list. |
 | `i` | Install the repo (shallow clone, then `:packadd`). |
-| `x` | Uninstall it — removes theme.nvim's own copy only. |
-| `u` | Update it (re-clone from scratch). |
+| `x` | Uninstall it — only for themes installed by theme.nvim. |
+| `u` | Update it — only for themes installed by theme.nvim. |
 | `f` | Filter: all → installed → managed. |
 | `s` | Sort: stars → name → owner. |
 
@@ -91,15 +91,16 @@ code tinted with the selected colorscheme.
 ### Installed themes
 
 theme.nvim manages the themes it installs itself, in its own namespace:
-`stdpath("data")/site/pack/theme/start`. A successful install is `:packadd`-ed
-right away, so the theme is usable in the current session and lands in the
+`stdpath("data")/site/pack/theme/start/<owner>_<repo>`. A successful install is
+`:packadd`-ed right away, so the theme is usable in the current session and
+lands in the
 random pool from the next start on — narrow the pool with `random.pool.exclude`
 if you want to.
 
-`x` only ever deletes theme.nvim's own copy: on a row that is not ours (a theme
-your config provides, or nothing at all) it refuses and leaves the filesystem
-alone. That is also how a shadowed theme is resolved — removing our copy hands
-it back to your own management.
+`x` and `u` only work on theme.nvim's own copy: on a row that is not ours (a
+theme your config provides, or nothing at all) they refuse and leave the
+filesystem alone. `x` is also how a shadowed theme is resolved — removing our
+copy hands it back to your own management.
 
 The panel never installs over a theme your config already provides. Your config
 is never touched, moved, or written to.

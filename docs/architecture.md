@@ -161,7 +161,8 @@ invented.
 
 theme.nvim owns exactly one tree, its own pack dir
 `stdpath("data")/site/pack/theme/start`, and installs there as
-`<repo-basename>`. An install is atomic: `git clone --depth 1` into a sibling
+`<owner>_<repo>` (the repo's `owner/name` with `/` replaced by `_`). An
+install is atomic: `git clone --depth 1` into a sibling
 `<dir>.tmp-<pid>`, verify the clone ships a `colors/` directory, `fs_rename`
 it into place, then `:packadd` it, which puts the clone on `runtimepath` for the
 running editor. Any failure removes the temp dir, so a failed install leaves
@@ -172,13 +173,16 @@ uninstall removes only our own directory. `installed()` is the read side: it
 lists what our pack dir holds, as `{ name, dir }`, skipping clone temp dirs.
 
 `status(repo)` reports how a repo is currently provided, in the precedence
-`shadow` > `ours` > `elsewhere` > `none`: `ours` (our dir exists), `shadow`
-(ours *and* a non-manager runtimepath entry provides the same basename),
-`elsewhere` (only the user's config provides it), `none`. The check ignores
-paths under our pack dir and under `$VIMRUNTIME`. This is **detection, not
-adjudication**: a `shadow` theme is surfaced once per panel open and otherwise
-left alone; the panel refuses to install over `elsewhere`, and uninstalling our
-copy never touches the user's own.
+`shadow` > `ours` > `elsewhere` > `none`: `ours` (our `owner_repo` dir exists),
+`shadow` (ours *and* an external runtimepath entry provides the repo),
+`elsewhere` (only the user's config provides it), `none`. External detection is
+best-effort: it looks for a non-manager runtimepath entry whose basename equals
+the repo basename and that ships `colors/`; external themes are the user's own
+responsibility, so custom plugin-manager directory names may not be detected.
+The check ignores paths under our pack dir and under `$VIMRUNTIME`. This is
+**detection, not adjudication**: a `shadow` theme is surfaced once per panel
+open and otherwise left alone; the panel refuses to install over `elsewhere`,
+and uninstalling our copy never touches the user's own.
 
 ### Floating panel (`ui/`)
 
@@ -243,9 +247,9 @@ empty colorscheme list).
 The repos pane has one list. `f` cycles its filter: **all** (the default, the
 harvested catalogue with install chips), **installed** (dataset repos whose
 status is not `none`), and **managed** (what our own pack dir holds,
-`install.installed()`). A managed directory whose name matches a dataset repo is
-shown under that repo's name and keeps its stars; a theme we only have on disk
-is shown by directory name alone. `s` cycles its sort: **stars** (the default,
+`install.installed()`). A managed directory whose name matches a dataset repo's
+install dir (`owner_repo`) is shown under that repo's name and keeps its stars;
+a theme we only have on disk is shown by directory name alone. `s` cycles its sort: **stars** (the default,
 descending), **name**, and **owner** (ascending). The filter picks the item set
 and the sort orders it.
 
@@ -261,7 +265,8 @@ and one sort (`s`: name ascending).
 Managing themes happens on the two lists, through buffer-local keys:
 
 - Repos list: `i` installs the selected repo, `x` uninstalls our copy, `u`
-  updates it. Each job runs async; further `i`/`x`/`u` for the same repo are
+  updates it; `x`/`u` are only offered for `ours`/`shadow` rows. Each job runs
+  async; further `i`/`x`/`u` for the same repo are
   ignored until it finishes, and the rows are re-rendered (with fresh status
   chips) when it does. `u` needs the theme's repo URL, which we only know for
   themes the dataset carries; on a managed theme we cannot place it says so
@@ -389,7 +394,7 @@ plugin usually still runs but silently misbehaves.
     fetch failure, render failure) shows the info card built from the dataset
     record or the local clone.
 18. **The installer writes to its own pack dir and nothing else.**
-    `install.dir(repo)` is `stdpath("data")/site/pack/theme/start/<basename>`;
+    `install.dir(repo)` is `stdpath("data")/site/pack/theme/start/<owner>_<repo>`;
     `install.uninstall` removes only that directory, and no code path ever
     writes to a path the user's own config owns.
 19. **Installs are atomic and self-cleaning.** Clone into `<dir>.tmp-<pid>`,
@@ -398,10 +403,12 @@ plugin usually still runs but silently misbehaves.
     stray temp dir. The clone is async (`vim.system`); the callback runs in a
     fast event context and does its `vim.*` work after `vim.schedule`.
 20. **`status` precedence is `shadow` > `ours` > `elsewhere` > `none`**, and
-    "provided elsewhere" ignores runtimepath entries under our pack dir and
-    under `$VIMRUNTIME`. The panel only ever detects a conflict: `elsewhere`
-    blocks `i`, `shadow` is notified once per open, and `x` removes our copy
-    only.
+    "provided elsewhere" is a best-effort check for a runtimepath directory
+    whose basename equals the repo basename (ignoring our pack dir and
+    `$VIMRUNTIME`). External themes are the user's responsibility; custom
+    plugin-manager directory names may not be detected. The panel only ever
+    detects a conflict: `elsewhere` blocks `i` and hides `x`/`u`, `shadow` is
+    notified once per open, and `x` removes our copy only.
 21. **`<CR>` on a colorscheme row applies it when the repo is installed**
     (`ours`/`shadow`/`elsewhere`); a `none` repo is installed first and applied
     only on success. `<CR>` on a repo row only focuses the colorscheme list.
@@ -414,8 +421,9 @@ plugin usually still runs but silently misbehaves.
     the normal status check rather than the filter. Any trigger that changes the
     rows drops the preview's cache key.
 23. **A Managed row is `{ name, dir, repo }`.** `name` is the dataset repo name
-    when the dataset knows a repo of that directory name (joined on the
-    basename, first dataset match wins) and the directory name otherwise;
+    when the dataset knows a repo whose `install.dir(repo)` basename matches
+    that directory name (first dataset match wins), and the directory name
+    otherwise;
     `repo = nil` marks a theme we only have on disk. Such a theme's colorscheme
     rows come from its own `colors/` and carry no `hlgs` — never borrow another
     repo's same-named colorscheme — and `u` refuses, because the repo URL it

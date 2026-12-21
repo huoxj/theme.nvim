@@ -57,21 +57,21 @@ function M.repos()
 end
 
 --- Every theme in theme.nvim's own pack dir. A directory whose name matches a
---- dataset repo is shown under that repo's name -- "owner/repo", which is what
---- the installer was given -- and keeps its stars; a directory the dataset does
---- not know is shown by directory name alone. Scanned once per panel open and
---- again after every job.
+--- dataset repo's install dir (`owner_repo`) is shown under that repo's name --
+--- "owner/repo", which is what the installer was given -- and keeps its stars;
+--- a directory the dataset does not know is shown by directory name alone.
+--- Scanned once per panel open and again after every job.
 ---@return ManagedItem[]
 function M.managed()
   if not managed_items then
-    local by_base = {}
+    local by_dir = {}
     for _, repo in ipairs(M.repos()) do
-      local base = vim.fs.basename(repo.name)
-      if not by_base[base] then by_base[base] = repo end
+      local dirname = vim.fs.basename(install.dir(repo.name))
+      if not by_dir[dirname] then by_dir[dirname] = repo end
     end
     managed_items = {}
     for _, entry in ipairs(install.installed()) do
-      local repo = by_base[entry.name]
+      local repo = by_dir[entry.name]
       managed_items[#managed_items + 1] = {
         name = repo and repo.name or entry.name,
         dir = entry.dir,
@@ -398,7 +398,7 @@ function M.build_hint(width, ctx)
     segs = { "f: filter", "s: sort" }
     if ctx.status == "none" then
       segs[#segs + 1] = "i: install"
-    elseif ctx.status then
+    elseif ctx.status == "ours" or ctx.status == "shadow" then
       segs[#segs + 1] = "x: remove"
       segs[#segs + 1] = "u: update"
     end

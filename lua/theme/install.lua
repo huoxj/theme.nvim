@@ -1,11 +1,11 @@
 -- Install / update / uninstall for the themes theme.nvim manages itself.
 --
 -- theme.nvim owns exactly one tree: its own pack dir,
--- `stdpath("data")/site/pack/theme/start/<repo-basename>`. An install clones
+-- `stdpath("data")/site/pack/theme/start/<owner>_<repo>`. An install clones
 -- there and puts the clone on `runtimepath` (`:packadd`); every later start
 -- picks it up for free, because `pack/*/start` is on `runtimepath` at startup.
--- Anything the user's own config provides is only DETECTED and surfaced --
--- never moved, overwritten, or adjudicated.
+-- Anything the user's own config provides is only DETECTED best-effort by repo
+-- basename and surfaced -- never moved, overwritten, or adjudicated.
 local M = {}
 
 --- Our pack dir: the only tree this module ever writes.
@@ -15,11 +15,11 @@ local function pack_dir()
   return vim.fs.joinpath(data, "site", "pack", "theme", "start")
 end
 
---- The directory we install `repo` into.
+--- The directory we install `repo` into: `owner_name` for "owner/name".
 ---@param repo string "owner/name"
 ---@return string
 function M.dir(repo)
-  return vim.fs.joinpath(pack_dir(), vim.fs.basename(repo))
+  return vim.fs.joinpath(pack_dir(), (repo:gsub("/", "_")))
 end
 
 --- Make sure our pack dir can actually be found.
@@ -67,8 +67,8 @@ local function provided_elsewhere(name)
 end
 
 --- Every theme in our pack dir, as `{ name, dir }`. `name` is the directory
---- basename -- the same key `M.dir` builds its path from. Clone temp dirs are
---- scratch, not themes, so they are skipped.
+--- basename (`owner_repo` for dataset installs) -- the same key `M.dir` builds
+--- its path from. Clone temp dirs are scratch, not themes, so they are skipped.
 ---@return { name: string, dir: string }[]
 function M.installed()
   local base = pack_dir()
@@ -83,6 +83,8 @@ function M.installed()
 end
 
 --- How `repo` is currently provided. Precedence: shadow > ours > elsewhere.
+--- `ours` is keyed by `owner_repo`; `elsewhere` is a best-effort check for an
+--- external runtimepath directory named like the repo basename.
 ---@param repo string "owner/name"
 ---@return "ours"|"shadow"|"elsewhere"|"none"
 function M.status(repo)

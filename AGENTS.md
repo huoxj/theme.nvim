@@ -69,19 +69,19 @@ module map, data flow, and the numbered invariants/gotchas. The short version:
   duplicates must not change pick probability.
 - `data.lua`'s by-name index is **first-repo-wins** on name collisions.
 - The installer touches **only its own pack dir**
-  (`stdpath("data")/site/pack/theme/start`), clones atomically (temp dir →
-  verify `colors/` → rename, rolling back on any failure), and never writes
-  to the user's own config. Status precedence is
-  **`shadow > ours > elsewhere > none`**; the panel detects conflicts rather
-  than adjudicating them.
+  (`stdpath("data")/site/pack/theme/start/<owner>_<repo>`), clones atomically
+  (temp dir → verify `colors/` → rename, rolling back on any failure), and
+  never writes to the user's own config. Status precedence is
+  **`shadow > ours > elsewhere > none`**; `elsewhere` is a best-effort check
+  by repo basename (custom external directory names may not be detected).
 - The panel's only apply path is **`<CR>` on a colorscheme row**: an installed
   theme (`ours`/`shadow`/`elsewhere`) applies immediately, and a `none` theme is
   installed first and applied only on success; previews never apply a
   colorscheme.
 - The Repos list is one list with a **filter and a sort** (`f` / `s`). The
   filter is all / installed / managed; the sort is stars / name / owner. The
-  managed filter lists our pack dir, joined to the dataset by directory
-  basename, with no chips; a theme only on disk shows its directory name, gets
+  managed filter lists our pack dir, joined to the dataset by install dir name
+  (`owner_repo`), with no chips; a theme only on disk shows its directory name, gets
   its colorscheme rows from its own `colors/`, and refuses `u`. The
   colorscheme list has its own filter (`f`: all / light / dark) and one name
   sort (`s`).
