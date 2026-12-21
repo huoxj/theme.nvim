@@ -16,9 +16,10 @@ themes without leaving your current colorscheme:
 - **Startup theme** — `setup()` registers a one-shot `VimEnter` autocmd that
   applies a theme according to `opts.startup` (`noop` / `time` / `light` /
   `dark` / `random`).
-- **`:Theme`** — opens a three-pane floating panel: harvested GitHub theme repos
-  (by stars), their colorschemes, and a context-following preview (a repo's
-  README, or the sample code tinted with the selected colorscheme).
+- **`:Theme`** — opens the installed-theme picker: a searchable list of themes
+  already on `runtimepath`, with a tinted sample preview; `Enter` applies.
+- **`:Theme github`** — opens the three-pane GitHub browser: harvested repos
+  (by stars), their colorschemes, and a context-following preview.
 - **`:Theme random`** — applies a random theme on demand.
 - **`:Telescope themes`** — telescope picker over every theme on `runtimepath`.
 
@@ -43,10 +44,10 @@ One responsibility per file. Every module is a plain table (`local M = {}` …
 | `lua/theme/preview.lua` | Shared preview plumbing: `fill(buf)` writes the sample source, `tint(win, hlgs)` paints a window without applying a colorscheme. |
 | `lua/theme/preview_code.lua` | Pure data: the sample Lua source shown in every preview. |
 | `lua/theme/picker.lua` | telescope picker over all themes on `runtimepath` (uses the shared preview). |
-| `lua/theme/ui/init.lua` | Panel lifecycle: layout, open/close, the focus model, keymaps, and preview wiring. |
+| `lua/theme/ui/init.lua` | Panel lifecycle: installed/github modes, layout, open/close, search, focus model, keymaps, and preview wiring. |
 | `lua/theme/ui/render.lua` | Generic float-pane plumbing: the `Line` builder, painting, hand-drawn selection/segment extmarks, and the per-render swatch groups. |
 | `lua/theme/ui/chrome.lua` | Panel chrome: highlight groups (palette mined from the active colorscheme) and the `winhighlight` mapping per pane/focus. |
-| `lua/theme/ui/list.lua` | Panel content: repo rows, managed-theme rows, colorscheme rows (one per variant), the info card, and the hint bar. |
+| `lua/theme/ui/list.lua` | Panel content: installed-theme rows, repo rows, colorscheme rows (one per variant), the info card, and the hint bar. |
 | `lua/theme/ui/readme.lua` | Live README preview for the repos pane: optional markview render, 500ms debounce, spinner, `curl` fetch from GitHub raw, stale-response drop, no cache, info-card fallback. |
 | `lua/telescope/_extensions/theme.lua` | Registers the `themes` telescope extension. |
 | `plugin/theme.lua` | Defines the `:Theme` user command and its completion. |
@@ -124,11 +125,12 @@ never consults the persisted theme.
 ### `:Theme` dispatch
 
 `plugin/theme.lua` defines `:Theme` with `nargs="*"` and completion for
-`random`. `init.command(args)`:
+`github`/`random`. `init.command(args)`:
 
 | `args` | Action |
 | --- | --- |
-| `nil` (no argument) | `require("theme.ui").open()` |
+| `nil` (no argument) | `require("theme.ui").open()` (installed view) |
+| `{ "github" }` | `require("theme.ui").open("github")` |
 | `{ "random" }` | `require("theme.pool").pick_random()` |
 | anything else | `vim.notify(... WARN)` |
 
@@ -186,109 +188,80 @@ and uninstalling our copy never touches the user's own.
 
 ### Floating panel (`ui/`)
 
-`open()` builds five floats — `backdrop`, `repos`, `cs`, `preview`, `hint` —
-from `init.layout()`. The panel is 80% x 80% of the editor, centered; a
-full-screen backdrop (winblend 60, not focusable, no border) sits behind it.
-The left column (40% of the panel; on small panels it may sit up to 10 columns
-below its widest row, truncating names with an ellipsis) holds the two bordered
-lists with a shared border row; the preview is a
-bordered pane on the right; an unbordered hint bar takes the panel's bottom
-inside row. Each bordered title carries its pane number: ` [1] Repos `,
-` [2] Colorschemes `, ` [3] Preview `.
+`open(mode)` builds one of two layouts over a full-screen backdrop (winblend 60)
+and a bottom hint bar, both inside an 80% x 80% centered panel:
+
+- `installed` (default): `[1] Themes` and `[2] Preview`.
+- `github`: `[1] Repos`, `[2] Colorschemes`, `[3] Preview`.
+
+Geometry comes from `init.layout(min_left_w, mode)`. The left column is 40% of
+the panel (it may shrink up to 10 columns below its widest row, truncating names
+with an ellipsis); the preview is a bordered pane on the right. Each bordered
+title carries its pane number.
 
 Focus model:
 
-- `<Tab>`/`<S-Tab>` cycle through all three panes: Tab moves 1 → 2 → 3 → 1 and
-  S-Tab the reverse. `1`/`2`/`3` jump straight to a pane. Focusing `3` is
-  **read mode**: it leaves the preview's content untouched; `j`/`k` then scroll
-  it.
-- `<CR>` on a repo row moves focus to the colorscheme list; it installs and
-  applies nothing.
+- `<Tab>`/`<S-Tab>` cycle through the current mode's panes (wrapping); `1`/`2`
+  (installed) or `1`/`2`/`3` (github) jump straight to a pane. Focusing the
+  preview is **read mode**: it leaves the preview content untouched; `j`/`k`
+  scroll it.
 - `j`/`k` (and arrows) move the focused list's hand-drawn selection, or scroll
-  the preview when it is focused.
-- `<Esc>`/`q` close. A `WinEnter` autocmd keeps the focus model (and the
-  preview) in sync when focus arrives from elsewhere (mouse, `C-w`); a
-  `WinClosed` autocmd tears the panel down if any of its windows is closed.
-- The focused pane's border and title use the accent groups; the others the dim
-  pair, so a focus change visibly repaints all three frames.
+  the preview when focused.
+- `f` cycles the focused list's background filter; `s` sorts the GitHub lists.
+- `/` on any list opens `vim.ui.input` and filters that list by a
+  case-insensitive name substring; empty input clears it; cancelling leaves the
+  current query unchanged.
+- `<Esc>`/`q` close. A `WinEnter` autocmd keeps focus/preview in sync when focus
+  arrives from elsewhere; a `WinClosed` autocmd tears the panel down if any of
+  its windows is closed.
+- The focused pane's border and title use the accent groups; the others use the
+  dim pair.
 
-Preview (context-following):
+Installed view:
 
-- Repos selection → a live README. The pane immediately shows the dataset
-  `description` with an npm-style spinner, waits 500ms for the selection to
-  settle, then requests `README.md` / `README.rst` / `README` / `readme.md` from
-  `raw.githubusercontent.com/<repo>/<default_branch>/` in parallel (first
-  success wins and kills the rest) and replaces the buffer with the raw
-  markdown (`wrap` on). The raw text is rendered with markview when that plugin
-  and both markdown treesitter parsers are loadable (probed once per session);
-  without it the pane shows the info card instead and never fetches. Nothing is
-  cached; leaving the row or closing the panel bumps a generation counter and
-  kills the outstanding requests. When every candidate fails, or markview
-  raises, the pane shows the info card. A managed theme with no dataset record
-  always shows the info card.
-- The info card (`list.build_info`) is plain `render.Line` text wrapped to the
-  pane width: a bold title with the repo icon, author/stars when the dataset
-  knows the repo, the description (or the clone path for a managed-only
-  theme), and a `▸ colorschemes` section. It replaces every dead preview path;
-  the dataset's stored `readme` is no longer displayed.
-- Colorschemes selection → the sample source (`preview.fill`) tinted with the
-  selected row's `hlgs` through `preview.tint` (window-local highlight
-  namespace; `wrap` off). The window's `Normal` is left unmapped in
-  `winhighlight` while tinted so the previewed theme's own colors show.
+- Rows come from `list.installed_rows()`: non-builtin colorschemes currently
+  under `runtimepath` (`colors/*.vim|lua` outside `$VIMRUNTIME`), deduplicated
+  and sorted. A dataset `both` theme splits into dark/light rows; a theme the
+  dataset does not carry is one row without swatches.
+- `f` filters `all` / `light` / `dark`. `Enter` applies the selected row: sets
+  `vim.o.background` when the row has a variant, applies, and remembers it in
+  the slot. Previews tint the sample code with the row's `hlgs`.
+- There is no current-theme marker and no remembered/saved toast.
 
-A "both"-background colorscheme renders as **two** rows (dark then light); other
-schemes render one row using their own `bg_type`. Moving in the repo list
-re-renders the colorscheme list through `list.sync()` (the `prev_repo` guard;
-`list.reset()` runs on every open so a reopened panel is never left with an
-empty colorscheme list).
+GitHub browser:
 
-#### Filtering and sorting the lists
-
-The repos pane has one list. `f` cycles its filter: **all** (the default, the
-harvested catalogue with install chips), **installed** (dataset repos whose
-status is not `none`), and **managed** (what our own pack dir holds,
-`install.installed()`). A managed directory whose name matches a dataset repo's
-install dir (`owner_repo`) is shown under that repo's name and keeps its stars;
-a theme we only have on disk is shown by directory name alone. `s` cycles its sort: **stars** (the default,
-descending), **name**, and **owner** (ascending). The filter picks the item set
-and the sort orders it.
-
-Selecting a managed row renders the dataset's colorscheme rows when the dataset
-knows the theme, and otherwise one row per `colors/*.vim|lua` in our clone —
-without swatches, because an unharvested theme has no stored highlights and
-showing another repo's same-named colorscheme would be a guess. An empty filter
-renders a filter-specific note instead of rows, and the preview says the same.
-
-The colorscheme list has its own filter (`f`: all → light → dark, by `row.bg`)
-and one sort (`s`: name ascending).
-
-Managing themes happens on the two lists, through buffer-local keys:
-
-- Repos list: `i` installs the selected repo, `x` uninstalls our copy, `u`
-  updates it; `x`/`u` are only offered for `ours`/`shadow` rows. Each job runs
-  async; further `i`/`x`/`u` for the same repo are
-  ignored until it finishes, and the rows are re-rendered (with fresh status
-  chips) when it does. `u` needs the theme's repo URL, which we only know for
-  themes the dataset carries; on a managed theme we cannot place it says so
-  instead of guessing.
-- Repos list: `<CR>` moves focus to the colorscheme list; it installs and
-  applies nothing.
-- Colorschemes list: `<CR>` applies the selected colorscheme. An installed theme
-  (`ours`/`shadow`/`elsewhere`) applies immediately — `elsewhere` is provided by
-  the user's own config, so it is already on `runtimepath`. A theme with status
-  `none` is installed first, and the same selected row is applied only when the
-  install reports success; a failed install leaves the current colorscheme
-  alone.
-
-A repos filter change and every finished job call `list.forget()`, which forces
-`list.sync()` to rebuild the colorscheme pane even when the selected item looks
-unchanged; a finished job also calls `list.refresh()` (fresh statuses and pack
-dir scan) and drops the preview's cache key.
-
-Repo rows carry an install chip before the stars: `✓` (ours, accent), `≡`
-(elsewhere, dim), `⚠` (shadow, warn), blank for `none`. Statuses are probed
-once per open (`list.statuses()`, keyed by repo name) and re-probed after each
-job, so the panel never stats the filesystem per frame.
+- Repos list: harvested GitHub repos (stars descending by default). `f` cycles
+  `all` / `installed` (status not `none`); `s` cycles `stars` / `name` /
+  `owner`; `/` filters by repo name. `<CR>` moves focus to the Colorschemes
+  list; it installs and applies nothing. `i` installs the repo; `x`/`u` remove
+  or update only `ours`/`shadow` rows.
+- Colorschemes list: the selected repo's colorschemes, one row per variant
+  (`both` yields dark + light); `f` filters `all` / `light` / `dark`; `s` sorts
+  by name; `/` filters by colorscheme name. `<CR>` applies only when the repo
+  status is `ours`/`shadow`/`elsewhere`; a `none` repo only warns and requires
+  an explicit `i` on the Repos list.
+- Each job runs async; further `i`/`x`/`u` for the same repo are ignored until
+  it finishes, and rows re-render with fresh status chips when it does. `u`
+  needs the repo URL from the dataset; an unplaceable theme says so. A repos
+  filter change and every finished job call `list.forget()` to
+  force the colorscheme pane to rebuild, and a finished job also calls
+  `list.refresh()` (fresh statuses) and drops the preview cache key.
+- Repo rows carry install chips before the stars: `✓` (ours, accent), `≡`
+  (elsewhere, dim), `⚠` (shadow, warn), blank for `none`. `x`/`u` are only
+  offered for `ours`/`shadow`; `elsewhere` hides them. Statuses are probed once
+  per open (`list.statuses()`) and after each job.
+- Selecting a Repos row previews its live README: dataset `description` +
+  spinner immediately, 500ms debounce, then parallel requests for `README.md` /
+  `README.rst` / `README` / `readme.md` from raw GitHub (first success wins,
+  rest killed); markview renders it when available, otherwise (and while
+  loading) the pane shows the info card. Nothing is cached; leaving the row or
+  closing bumps a generation counter and kills outstanding requests. A failed
+  fetch/render shows the info card (`list.build_info`). The dataset `readme`
+  field is never displayed.
+- Selecting a Colorschemes row shows the sample source tinted with the row's
+  `hlgs` through `preview.tint` (window-local namespace; `normal` unmapped while
+  tinted). Moving in the repo list re-renders the colorscheme list through
+  `list.sync()` (the `prev_repo` guard; `list.reset()` on open).
 
 Chrome groups (`ThemeUI*`) are (re)defined on each open from the user's active
 colorscheme (`Normal`, `Title`, `LineNr`, `CursorLine`, `StatusLine`, `Pmenu`,
@@ -321,11 +294,11 @@ plugin usually still runs but silently misbehaves.
    duration of a session. Every colorscheme surface (panel rows and previews,
    picker previews) is name-keyed through `query_hl`, so a collision picks one
    repo's colors and ignores the other.
-4. **The panel's only apply path is `<CR>` on a colorscheme row.** Previews
-   still never apply anything (invariant 8). A repo with status
-   `ours`/`shadow`/`elsewhere` applies immediately; status `none` installs the
-   repo first and applies the same selected row only if the install succeeds.
-   `<CR>` on a repo row only moves focus to the colorscheme list.
+4. **The panel's apply paths are `<CR>` on an Installed-view row and `<CR>` on
+   a Colorschemes row when its repo is already provided.** Previews never apply
+   anything (invariant 8). In the GitHub browser, status `none` only warns:
+   installing requires an explicit `i` on the Repos list. `<CR>` on a repo row
+   only moves focus to the colorscheme list.
 5. **`"both"` colorschemes render as two rows** in the panel (dark + light), so
    a repo's row count can exceed its colorscheme count.
 6. **Dataset `hlgs` are vim highlight attrs with the cterm fields stripped**
@@ -364,18 +337,20 @@ plugin usually still runs but silently misbehaves.
     **not** fall back to `active`, so `require("theme.ui").close()` with no
     argument is a no-op. The close paths that work are the buffer keymaps and
     the `WinClosed` autocmd, both of which capture the panel object. The panel
-    state holds the three panes in `state.panes` plus `state.hint` and
-    `state.backdrop`; the only timer (besides the title flash) is the README
-    loader's debounce/spinner, owned and cancelled by `ui/readme.lua`.
+    state holds the current mode's panes in `state.panes` (2 installed, 3
+    github), plus `state.hint` and `state.backdrop`; `open()` closes a panel of
+    the other mode first. The only timer (besides the title flash) is the
+    README loader's debounce/spinner, owned and cancelled by `ui/readme.lua`.
 13. **Swatch columns in `ui/render.lua` are byte offsets**, and the glyph
     (`∙`, U+2219) is 3 bytes wide but 1 cell wide. Extmark columns must stay
     byte-based while padding stays display-width-based; mixing the two misaligns
     the swatches.
-14. **The focus model is explicit.** `<Tab>`/`<S-Tab>` cycle through all three
-    panes, wrapping (Tab: `1` → `2` → `3` → `1`; S-Tab the reverse);
-    `1`/`2`/`3` jump by number. Focusing the preview is *read mode*: `M.follow`
-    only re-evaluates the preview when the focused pane is a list, so focusing
-    the preview must not change its content or title.
+14. **The focus model is explicit and follows the current mode's panes.**
+    `<Tab>`/`<S-Tab>` cycle through `state.panes`, wrapping; number keys
+    `1..N` jump to that pane (installed has 2 panes, github has 3). Focusing
+    the preview (always the last pane) is *read mode*: `M.follow` only
+    re-evaluates the preview when the focused pane is a list, so focusing the
+    preview must not change its content or title.
 15. **Swatch groups are minted per render, inside the pane's namespace**, with
     the dataset's stored fg/bg; a group with neither is skipped. The window is
     pointed at that namespace (`nvim_win_set_hl_ns`) after the render, so the
@@ -409,31 +384,29 @@ plugin usually still runs but silently misbehaves.
     plugin-manager directory names may not be detected. The panel only ever
     detects a conflict: `elsewhere` blocks `i` and hides `x`/`u`, `shadow` is
     notified once per open, and `x` removes our copy only.
-21. **`<CR>` on a colorscheme row applies it when the repo is installed**
-    (`ours`/`shadow`/`elsewhere`); a `none` repo is installed first and applied
-    only on success. `<CR>` on a repo row only focuses the colorscheme list.
-22. **The lists are filter + sort views.** The repos pane's `state.filter` is
-    `"all"` (the dataset, with chips), `"installed"`, or `"managed"` (our pack
-    dir, from `install.installed()`); `f` cycles it. Its `state.sort_repo` is
-    `"stars"`, `"name"`, or `"owner"`; `s` cycles it. The colorscheme pane has
-    its own `state.filter_cs` (`"all"`/`"light"`/`"dark"`, by `row.bg`) and a
-    single name sort. A managed row is ours already, so `i` is refused through
-    the normal status check rather than the filter. Any trigger that changes the
-    rows drops the preview's cache key.
-23. **A Managed row is `{ name, dir, repo }`.** `name` is the dataset repo name
-    when the dataset knows a repo whose `install.dir(repo)` basename matches
-    that directory name (first dataset match wins), and the directory name
-    otherwise;
-    `repo = nil` marks a theme we only have on disk. Such a theme's colorscheme
-    rows come from its own `colors/` and carry no `hlgs` — never borrow another
-    repo's same-named colorscheme — and `u` refuses, because the repo URL it
-    would re-clone from is exactly what is missing.
+21. **`<CR>` on a colorscheme row applies only an already-provided theme**
+    (`ours`/`shadow`/`elsewhere`); a `none` repo warns and installs nothing.
+    `<CR>` on a repo row only focuses the colorscheme list. The Installed view
+    applies its selected row directly.
+22. **The lists are filter + sort + search views.** Installed view uses
+    `state.filter_cs` (`"all"`/`"light"`/`"dark"`, by `row.bg`) and
+    `state.queries.themes`. The GitHub repos pane uses `state.filter`
+    (`"all"`/`"installed"`), `state.sort_repo` (`"stars"`/`"name"`/`"owner"`),
+    and `state.queries.repos`. The colorscheme pane uses the same
+    `state.filter_cs`, name sort, and `state.queries.cs`. `/` edits the focused
+    pane's query through `vim.ui.input` (empty clears; cancel leaves it). Any
+    trigger that changes the rows drops the preview's cache key.
+23. **The Installed view lists colorscheme names, not repos.**
+    `list.installed_rows()` scans `colors/*.vim|lua` outside `$VIMRUNTIME`
+    fresh (deduped, sorted), splits dataset `both` themes into dark/light rows,
+    and leaves unknown themes as one row without swatches. It is independent
+    of the GitHub catalog and its install statuses.
 24. **`list.forget()` is how the colorscheme pane is forced to re-render.**
     `sync()` normally skips when the selected item is unchanged (the
     `prev_repo` guard); `forget()` sets a one-shot `forced` flag that makes the
     next `sync()` rebuild anyway. A repos filter change and every finished job
-    call it, and `refresh()` (statuses + the pack dir scan) must be cleared by
-    anything that changes the filesystem.
+    call it, and `refresh()` (cached statuses) must be cleared by anything that
+    changes the filesystem.
 25. **Startup is a single `opts.startup` decision.** `noop` does nothing;
     `time` maps to `light`/`dark` via `time.is_day()`; `light`/`dark` select
     that slot directly; `random` runs the existing random pick; unknown values
@@ -532,17 +505,21 @@ local n = 0; for _ in pairs(d.repos()) do n = n + 1 end
 print("repos", n)
 print("deeper-night/dark", d.query_hl("deeper-night", "dark") and "ok" or "nil")' -c 'qa!'
 
-# Safe apply and the panel open/close cycle.
+# Safe apply and the panel open/close cycle for both modes.
 nvim --headless -u NONE -c 'set rtp+=.' -c 'lua
 print("apply blue", require("theme.colorscheme").apply("blue"))
 local ui = require("theme.ui")
-ui.open(); print("windows after open", #vim.api.nvim_list_wins())   -- base + 5 floats
+local st = ui.open(); print("installed panes", #st.panes, "windows", #vim.api.nvim_list_wins())
+ui.close(st)
+local gh = ui.open("github"); print("github panes", #gh.panes, "windows", #vim.api.nvim_list_wins())
 vim.api.nvim_win_close(vim.api.nvim_get_current_win(), true)       -- WinClosed -> close
 print("windows after close", #vim.api.nvim_list_wins())' -c 'qa!'
 ```
 
 Expected results on a clean machine: `builtin` is 27, `repos` is 169,
-`deeper-night` queries return `ok`, and the window count goes 6 → 1. `picker.lua`
+`deeper-night` queries return `ok`, installed opens 2 panes (5 windows
+including base/backdrop/hint), github 3 panes (6 windows), closing returns to 1.
+`picker.lua`
 requires `telescope.nvim` at the top of the file, so it can only be loaded when
 telescope is on the runtimepath.
 

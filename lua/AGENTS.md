@@ -62,19 +62,18 @@ invariants; this file is the editing checklist.
   the lua treesitter highlighter first.
 - **`ui/init.lua` is a singleton:** module-level `active` panel. `M.close(p)`
   requires the panel table — it does not fall back to `active`, so `M.close()`
-  with no argument is a no-op. The panel state holds `state.panes` (repos, cs,
-  preview) plus `state.hint` and `state.backdrop`; the only timer besides the
-  title flash is the README loader's debounce/spinner, owned and cancelled by
-  `ui/readme.lua`. Close only through the buffer keymaps or the `WinClosed`
-  autocmd, which pass `p`.
+  with no argument is a no-op. `open(mode)` builds `installed` (themes +
+  preview) or `github` (repos + cs + preview); `state.panes` holds that mode's
+  panes plus `state.hint` and `state.backdrop`. Close only through the buffer
+  keymaps or the `WinClosed` autocmd, which pass `p`.
 - **`ui/list.lua` must reset `prev_repo` in `reset()` (called from `open()`)**,
   otherwise reopening the panel with the same first repo selected leaves the
   colorscheme list empty. `sync(repo)` gates the re-render on the repo changing.
-- **The focus model is explicit.** `<Tab>`/`<S-Tab>` cycle through the three
-  panes (forward/reverse, wrapping); `1`/`2`/`3` jump by number, and `3` (the
-  preview) is read mode — focusing it must not change the preview's content or
-  title. `M.follow` only re-evaluates the preview when the focused pane is a
-  list.
+- **The focus model is explicit per mode.** `<Tab>`/`<S-Tab>` cycle through
+  `state.panes` (forward/reverse, wrapping); number keys jump by index; the
+  preview is always the last pane and is read mode — focusing it must not
+  change the preview's content or title. `M.follow` only re-evaluates the
+  preview when the focused pane is a list.
 - **The installer owns exactly one tree.** `lua/theme/install.lua` writes only
   `stdpath("data")/site/pack/theme/start/<owner>_<repo>` (repo's `owner/name`
   with `/` replaced by `_`); installs are atomic (clone to
@@ -86,10 +85,11 @@ invariants; this file is the editing checklist.
   `$VIMRUNTIME`). The panel detects conflicts, never adjudicates: `elsewhere`
   blocks `i` and hides `x`/`u`, `shadow` is notified once per open, and `x`
   removes our copy only.
-- **`<CR>` on a colorscheme row applies it.** An `ours`/`shadow`/`elsewhere`
-  theme applies immediately; a `none` theme is installed first and applied only
-  when the install reports success. The previews themselves still never apply.
-  `<CR>` on a repo row only moves focus to the colorscheme list.
+- **`<CR>` applies only already-provided themes.** Installed-view rows apply
+  directly; a GitHub colorscheme row applies when its repo is
+  `ours`/`shadow`/`elsewhere`, while `none` only warns. Install is explicit
+  (`i` on the Repos list). Previews still never apply; `<CR>` on a repo row
+  only moves focus to the colorscheme list.
 - **`"both"` colorschemes produce two rows** (dark + light) in `ui/list.lua`.
 - **`ui/render.lua` extmark columns are byte offsets** while padding uses display
   width; the swatch glyph (`∙`, U+2219) is 3 bytes / 1 cell. Keep the two

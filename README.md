@@ -42,19 +42,34 @@ Markview.nvim is used to render the README of the theme repo in the preview pane
 
 | Command | Description |
 | --- | --- |
-| `:Theme` | Open the theme panel: browse repos and preview colorschemes live. |
+| `:Theme` | Open the installed-theme picker: apply or preview themes you already have. |
+| `:Theme github` | Browse GitHub theme repos: install, preview and apply. |
 | `:Theme random` | Apply a random theme from the random pool. |
 | `:Telescope themes` | Pick from every theme on `runtimepath` (requires telescope.nvim). |
 
 ### The panel
 
-`:Theme` opens three panes: `[1] Repos`, `[2] Colorschemes` and `[3] Preview`.
+`:Theme` opens the installed view: `[1] Themes` and `[2] Preview`.
 
-`Tab` / `S-Tab` cycle through them, `1` / `2` / `3` jump straight to one, and
-`q` (or `<Esc>`) closes the panel. The bottom bar only lists the keys that work in the pane you are in.
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Move the selection; the preview follows. |
+| `Enter` | Apply the selected theme. |
+| `/` | Search the list by name; empty input clears the search. |
+| `f` | Filter: all → light → dark. |
+| `Tab` / `S-Tab` | Cycle panes. |
+| `1` / `2` | Jump to a pane. |
+| `q` / `<Esc>` | Close. |
 
-Each Repos row carries an install chip: `✓` installed by theme.nvim, `≡`
-provided by your own config, `⚠` both.
+The Preview shows sample code tinted with the selected theme. The bottom bar
+only lists keys that work in the focused pane.
+
+### GitHub browser
+
+`:Theme github` opens three panes: `[1] Repos`, `[2] Colorschemes` and
+`[3] Preview`. `Tab` / `S-Tab` cycle panes, `1` / `2` / `3` jump straight to
+one, and `q` / `<Esc>` closes. Each Repos row carries an install chip: `✓`
+installed by theme.nvim, `≡` provided by your own config, `⚠` both.
 
 Repos list:
 
@@ -62,40 +77,38 @@ Repos list:
 | --- | --- |
 | `j` / `k` | Move the selection; the colorscheme list and the preview follow. |
 | `Enter` | Go to the colorscheme list. |
+| `/` | Search repos by name. |
 | `i` | Install the repo (shallow clone, then `:packadd`). |
 | `x` | Uninstall it — only for themes installed by theme.nvim. |
 | `u` | Update it — only for themes installed by theme.nvim. |
-| `f` | Filter: all → installed → managed. |
+| `f` | Filter: all → installed. |
 | `s` | Sort: stars → name → owner. |
 
 Colorscheme list:
 
 | Key | Action |
 | --- | --- |
-| `Enter` | Switch to the selected colorscheme; if its repo is not installed yet, install it first. |
+| `Enter` | Switch to the selected colorscheme if its repo is installed; otherwise it only warns. |
+| `/` | Search colorschemes by name. |
 | `f` | Filter: all → light → dark. |
 | `s` | Sort by name. |
 
 The filter chooses the rows: `all` is the whole catalogue, `installed` keeps the
-themes already provided (by theme.nvim or your own config), and `managed` shows
-only what theme.nvim's own pack dir holds. The sort orders whatever the filter
-left — `stars` descending, `name` and `owner` ascending. The two are
-independent.
+themes already provided (by theme.nvim or your own config). The sort orders
+whatever the filter left — `stars` descending, `name` and `owner` ascending.
 
-The Preview follows the focused list. On the Repos list it is the repo's
-README, rendered with markview.nvim when it is installed; otherwise (and while
-the README is still loading) it is an info card with the repo's name, author,
-stars, description and colorschemes. On the Colorscheme list it is the sample
-code tinted with the selected colorscheme.
+On the Repos list the Preview is the repo's README, rendered with markview.nvim
+when it is installed; otherwise (and while the README is still loading) it is an
+info card with the repo's name, author, stars, description and colorschemes. On
+the Colorscheme list it is the sample code tinted with the selected colorscheme.
 
 ### Installed themes
 
 theme.nvim manages the themes it installs itself, in its own namespace:
 `stdpath("data")/site/pack/theme/start/<owner>_<repo>`. A successful install is
 `:packadd`-ed right away, so the theme is usable in the current session and
-lands in the
-random pool from the next start on — narrow the pool with `random.pool.exclude`
-if you want to.
+lands in the random pool from the next start on — narrow the pool with
+`random.pool.exclude` if you want to.
 
 `x` and `u` only work on theme.nvim's own copy: on a row that is not ours (a
 theme your config provides, or nothing at all) they refuse and leave the

@@ -65,7 +65,7 @@ end
 --- knows it, and its colorschemes. Used when no README can be rendered.
 ---@param state table
 ---@param pane table
----@param item Repo|ManagedItem
+---@param item Repo
 local function show_info(state, pane, item)
   M.cancel(state)
   if state.closed or not vim.api.nvim_win_is_valid(pane.win) then return end
@@ -77,7 +77,7 @@ end
 --- Show `item`'s info card (no fetch, no spinner).
 ---@param state table
 ---@param pane table
----@param item Repo|ManagedItem
+---@param item Repo
 function M.info(state, pane, item)
   show_info(state, pane, item)
 end
@@ -129,7 +129,7 @@ end
 ---@param state table
 ---@param pane table
 ---@param text string
----@param item Repo|ManagedItem
+---@param item Repo
 local function paint_readme(state, pane, text, item)
   unpaint(pane)
 
@@ -160,7 +160,7 @@ end
 
 ---@param state table
 ---@param pane table
----@param item Repo|ManagedItem
+---@param item Repo
 ---@param repo Repo
 ---@param gen integer
 local function fetch(state, pane, item, repo, gen)
@@ -226,7 +226,7 @@ end
 --- rich renderer there is nothing to fetch for, so the info card shows instead.
 ---@param state table
 ---@param pane table
----@param item Repo|ManagedItem
+---@param item Repo
 ---@param repo Repo
 function M.start(state, pane, item, repo)
   if not rich_renderer() then return M.info(state, pane, item) end

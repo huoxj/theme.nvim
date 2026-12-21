@@ -1,10 +1,7 @@
--- The :Theme panel: a centered float of three bordered panes (Repos,
--- Colorschemes, Preview) over a dimmed backdrop, plus an unbordered hint bar.
---
--- The preview follows the focused list's selection: the repo list shows that
--- repo's README, the colorscheme list shows the sample code tinted with the
--- selected variant. The preview itself is a read-only document; Tab cycles
--- through all three panes, and focusing the preview never changes its content.
+-- The :Theme panel: a centered float over a dimmed backdrop, plus an
+-- unbordered hint bar. The default "installed" mode has two panes (Themes,
+-- Preview); the "github" mode keeps the three-pane Repos -> Colorschemes ->
+-- Preview browser. The preview follows the focused list's selection.
 local M = {}
 
 local render = require("theme.ui.render")
@@ -21,20 +18,25 @@ local GAP_X = 1         -- blank columns between the left column and the preview
 local MIN_PREVIEW_W = 24
 -- The pane number shown in each border title, and the key that jumps to it.
 local PANE_NUM = { "1", "2", "3" }
--- The fixed names the two lists and the preview carry.
-local PANE_TITLE = { [1] = "Repos", [2] = "Colorschemes", [3] = "Preview" }
+-- Pane order and border titles per panel mode.
+local MODE_PANES = {
+  installed = { { "themes", "Themes" }, { "preview", "Preview" } },
+  github = { { "repos", "Repos" }, { "cs", "Colorschemes" },
+    { "preview", "Preview" } },
+}
 -- Repo filter and sort cycles; the colorscheme list has its own filter and a
 -- single sort.
-local REPO_FILTERS = { "all", "installed", "managed" }
+local REPO_FILTERS = { "all", "installed" }
 local REPO_SORTS = { "stars", "name", "owner" }
 local CS_FILTERS = { "all", "light", "dark" }
 
 local active = nil
 
 ---@param i integer
+---@param name string
 ---@return string
-local function pane_title(i)
-  return (" [%s] %s "):format(PANE_NUM[i], PANE_TITLE[i])
+local function pane_title(i, name)
+  return (" [%d] %s "):format(i, name)
 end
 
 --- The next value in a cycle.
@@ -51,9 +53,11 @@ end
 
 --------------------------------------------------------------------- geometry
 ---@param min_left_w integer content width the widest list row needs
+---@param mode? "installed"|"github"
 ---@return table<string, { row: integer, col: integer, width: integer,
 ---  height: integer }>
-function M.layout(min_left_w)
+function M.layout(min_left_w, mode)
+  mode = mode or "github"
   local GW, GH = vim.o.columns, vim.o.lines - vim.o.cmdheight
 
   -- Centered panel, 80% x 80% of the editor.
@@ -75,32 +79,38 @@ function M.layout(min_left_w)
   local max_left = panel_w - GAP_X - 4 * B - MIN_PREVIEW_W
   if left_w > max_left then left_w = math.max(2 * B + 4, max_left) end
 
+  local left_box_r = panel_col + left_w - 1
+  local prev_box_l = left_box_r + 1 + GAP_X
+  local prev_box_r = panel_col + panel_w - 1
+  local preview = { row = panel_row, col = prev_box_l,
+                    width = math.max(4, prev_box_r - prev_box_l + 1 - 2 * B),
+                    height = math.max(1, panes_h - 2 * B) }
+  local hint = { row = panel_row + panel_h - 1, col = panel_col,
+                 width = panel_w, height = 1 }
+  local common = {
+    panel = { row = panel_row, col = panel_col,
+              width = panel_w, height = panel_h },
+    backdrop = { row = 0, col = 0, width = GW, height = GH },
+    preview = preview,
+    hint = hint,
+  }
+
+  if mode == "installed" then
+    common.themes = { row = panel_row, col = panel_col,
+                      width = left_w - 2 * B,
+                      height = math.max(1, panes_h - 2 * B) }
+    return common
+  end
+
   -- 2:1 split of the left column, minus the four border rows that split costs.
   local usable = math.max(2, panes_h - 4 * B)
   local cs_h = math.max(1, math.floor(usable / 3))
   local repos_h = math.max(1, usable - cs_h)
-
-  -- A bordered float's (row, col) IS its box's top-left corner, and its
-  -- width/height describe the content only, so the box is (width + 2) x
-  -- (height + 2) and no conversion is needed here.
-  local left_box_r = panel_col + left_w - 1
-  local prev_box_l = left_box_r + 1 + GAP_X
-  local prev_box_r = panel_col + panel_w - 1
-
-  return {
-    panel = { row = panel_row, col = panel_col,
-              width = panel_w, height = panel_h },
-    backdrop = { row = 0, col = 0, width = GW, height = GH },
-    repos = { row = panel_row, col = panel_col,
-              width = left_w - 2 * B, height = repos_h },
-    cs = { row = panel_row + repos_h + 2 * B, col = panel_col,
-           width = left_w - 2 * B, height = cs_h },
-    preview = { row = panel_row, col = prev_box_l,
-                width = math.max(4, prev_box_r - prev_box_l + 1 - 2 * B),
-                height = math.max(1, panes_h - 2 * B) },
-    hint = { row = panel_row + panel_h - 1, col = panel_col,
-             width = panel_w, height = 1 },
-  }
+  common.repos = { row = panel_row, col = panel_col,
+                   width = left_w - 2 * B, height = repos_h }
+  common.cs = { row = panel_row + repos_h + 2 * B, col = panel_col,
+                width = left_w - 2 * B, height = cs_h }
+  return common
 end
 
 ----------------------------------------------------------------------- focus
@@ -127,7 +137,8 @@ end
 ---@param state table
 function M.follow(state)
   local pane = state.panes[state.focus]
-  if pane and (pane.kind == "repos" or pane.kind == "cs") then
+  if pane and (pane.kind == "repos" or pane.kind == "cs"
+      or pane.kind == "themes") then
     M.sync_preview(state, pane.kind)
   end
 end
@@ -163,67 +174,60 @@ end
 
 --------------------------------------------------------------------- preview
 ---@param state table
----@param src "repos"|"cs"?
+---@param src "repos"|"cs"|"themes"?
 function M.sync_preview(state, src)
-  local pane = state.panes[3]
+  local preview_pane = state.panes[#state.panes]
   if src then state.preview_src = src end
-  if not vim.api.nvim_win_is_valid(pane.win) then return end
+  if not vim.api.nvim_win_is_valid(preview_pane.win) then return end
 
-  local sel = state.panes[state.preview_src == "repos" and 1 or 2].sel
-  local key = state.preview_src .. ":" .. tostring(sel)
+  local list_idx = state.preview_src == "cs" and 2 or 1
+  local pane = state.panes[list_idx]
+  local key = state.preview_src .. ":" .. tostring(pane.sel)
   if state.preview_key == key then return end
   state.preview_key = key
+  local num = #state.panes
 
   --- Nothing to describe (a filter with no rows): say so, untinted.
   local function empty()
     readme.cancel(state)
-    readme.clear(pane)
+    readme.clear(preview_pane)
     state.preview_tinted = false
-    vim.wo[pane.win].wrap = false
-    render.render_lines(pane, list.build_empty(pane.width,
+    vim.wo[preview_pane.win].wrap = false
+    render.render_lines(preview_pane, list.build_empty(preview_pane.width,
       state.preview_src == "repos" and state.filter or state.filter_cs))
-    return " [3] Preview "
+    return (" [%d] Preview "):format(num)
   end
 
   local title
   if state.preview_src == "repos" then
-    local item = state.panes[1].items[state.panes[1].sel]
+    local item = pane.items[pane.sel]
     if not item then
       title = empty()
     else
       state.preview_tinted = false
-      -- The dataset record behind this row: a dataset repo is itself, a
-      -- managed item delegates to `repo` (nil for a theme only on disk).
-      local repo = item
-      if item.dir then repo = item.repo end
-      if repo then
-        -- A live README: description + spinner now, fetched markdown after
-        -- the debounce, rendered by markview when it is available.
-        readme.start(state, pane, item, repo)
-      else
-        -- A theme only on disk has no repo to fetch from: show the static
-        -- info card (path + shipped colorschemes).
-        readme.info(state, pane, item)
-      end
-      title = " [3] " .. item.name .. " "
+      -- A live README: description + spinner now, fetched markdown after
+      -- the debounce, rendered by markview when it is available.
+      readme.start(state, preview_pane, item, item)
+      title = (" [%d] %s "):format(num, item.name)
     end
   else
-    local row = state.panes[2].items[state.panes[2].sel]
+    local row = pane.items[pane.sel]
     if not row then
       title = empty()
     else
       readme.cancel(state)
-      readme.clear(pane)
+      readme.clear(preview_pane)
       state.preview_tinted = true
-      vim.wo[pane.win].wrap = false
-      preview.fill(pane.buf)
-      preview.tint(pane.win, row.hlgs, chrome.frame())
-      title = " [3] " .. row.name .. " "
+      vim.wo[preview_pane.win].wrap = false
+      preview.fill(preview_pane.buf)
+      preview.tint(preview_pane.win, row.hlgs, chrome.frame())
+      title = (" [%d] %s "):format(num, row.name)
     end
   end
 
-  vim.api.nvim_win_set_config(pane.win, { title = title, title_pos = "center" })
-  vim.api.nvim_win_set_cursor(pane.win, { 1, 0 })
+  vim.api.nvim_win_set_config(preview_pane.win,
+    { title = title, title_pos = "center" })
+  vim.api.nvim_win_set_cursor(preview_pane.win, { 1, 0 })
   M.apply_focus(state)
 end
 
@@ -239,15 +243,14 @@ local function split_repo(name)
   return name:sub(1, slash - 1), name:sub(slash + 1)
 end
 
----@param item Repo|ManagedItem
+---@param item Repo
 ---@return integer
 local function repo_stars(item)
-  if item.repo then return item.repo.stars end
   return item.stars or 0
 end
 
 ---@param mode "stars"|"name"|"owner"
----@return fun(a: Repo|ManagedItem, b: Repo|ManagedItem): boolean
+---@return fun(a: Repo, b: Repo): boolean
 local function repo_sort(mode)
   return function(a, b)
     local ao, an = split_repo(a.name)
@@ -266,46 +269,48 @@ local function repo_sort(mode)
   end
 end
 
+---@param name string
+---@param q string
+---@return boolean
+local function matches_query(name, q)
+  return q == "" or name:lower():find(q:lower(), 1, true) ~= nil
+end
+
 --- The rows the repos pane shows: the filter picks the item set and the sort
 --- orders it. The cached arrays are copied, never sorted in place.
 ---@param state table
 ---@return table[]
 local function repo_items(state)
+  local q = state.queries.repos or ""
   local items = {}
-  if state.filter == "managed" then
-    vim.list_extend(items, list.managed())
-  elseif state.filter == "installed" then
+  if state.filter == "installed" then
     local status = list.statuses()
     for _, repo in ipairs(list.repos()) do
       local st = status[repo.name]
-      if st and st ~= "none" then items[#items + 1] = repo end
+      if st and st ~= "none" and matches_query(repo.name, q) then
+        items[#items + 1] = repo
+      end
     end
   else
-    vim.list_extend(items, list.repos())
+    for _, repo in ipairs(list.repos()) do
+      if matches_query(repo.name, q) then items[#items + 1] = repo end
+    end
   end
   table.sort(items, repo_sort(state.sort_repo))
   return items
 end
 
---- A managed item carries a directory; a dataset repo does not.
----@param item Repo|ManagedItem
----@param width integer
----@param selected boolean
----@return table[]
-local function repo_builder(item, width, selected)
-  if item.dir then return list.build_managed(item, width, selected) end
-  return list.build_repo(item, width, selected)
-end
-
 --- The colorscheme rows of `item`, filtered by background and name-sorted.
 ---@param state table
----@param item Repo|ManagedItem?
+---@param item Repo?
 ---@return { name: string, bg: string, hlgs: HighlightGroups? }[]
 local function cs_rows(state, item)
-  local rows = item and list.cs_rows_of(item) or {}
+  local q = state.queries.cs or ""
+  local rows = item and list.cs_rows(item) or {}
   if state.filter_cs ~= "all" then
     rows = vim.tbl_filter(function(row) return row.bg == state.filter_cs end, rows)
   end
+  rows = vim.tbl_filter(function(row) return matches_query(row.name, q) end, rows)
   table.sort(rows, function(a, b)
     if a.name ~= b.name then return a.name < b.name end
     return a.bg < b.bg
@@ -317,13 +322,44 @@ end
 --- `keep_sel` forces a rebuild that clamps the current selection to the new
 --- row count instead of resetting to the first row.
 ---@param state table
----@param item Repo|ManagedItem?
+---@param item Repo?
 ---@param keep_sel boolean?
 local function render_cs(state, item, keep_sel)
   local pane = state.panes[2]
   local changed = list.sync(item)
   if not changed and not keep_sel then return end
   local rows = cs_rows(state, item)
+  local sel = 1
+  if keep_sel then sel = math.max(1, math.min(pane.sel or 1, #rows)) end
+  render.render(pane, rows, sel, list.build_cs)
+end
+
+--- Rows for the Installed view, narrowed by the background filter and search.
+---@param state table
+---@return { name: string, bg: string, hlgs: HighlightGroups? }[]
+local function theme_rows(state)
+  local q = state.queries.themes or ""
+  local rows = list.installed_rows()
+  if state.filter_cs ~= "all" then
+    rows = vim.tbl_filter(function(row) return row.bg == state.filter_cs end, rows)
+  end
+  rows = vim.tbl_filter(function(row) return matches_query(row.name, q) end, rows)
+  table.sort(rows, function(a, b)
+    if a.name ~= b.name then return a.name < b.name end
+    return a.bg < b.bg
+  end)
+  return rows
+end
+
+---@param state table
+---@param keep_sel boolean?
+local function render_themes(state, keep_sel)
+  local pane = state.panes[1]
+  local rows = theme_rows(state)
+  if #rows == 0 then
+    render.render_lines(pane, list.build_empty(pane.width, nil))
+    return
+  end
   local sel = 1
   if keep_sel then sel = math.max(1, math.min(pane.sel or 1, #rows)) end
   render.render(pane, rows, sel, list.build_cs)
@@ -341,24 +377,20 @@ local function render_repos(state, items)
     return
   end
   pane.sel = math.min(pane.sel or 1, #items)
-  render.render(pane, items, pane.sel, repo_builder)
+  render.render(pane, items, pane.sel, list.build_repo)
 end
 
 --- The selected item of the repos pane, or nil when the filter yields nothing.
 ---@param state table
----@return Repo|ManagedItem?
+---@return Repo?
 local function selected_item(state)
   return state.panes[1].items[state.panes[1].sel]
 end
 
---- How `item` is currently provided. Dataset rows use the probe cached for
---- their chips; a managed row is scanned live, so a theme whose directory
---- disappeared behind the panel's back cannot be deleted or applied as if it
---- were still ours.
----@param item Repo|ManagedItem
+--- How `item` is currently provided, from the per-open status cache.
+---@param item Repo
 ---@return string?
 local function item_status(item)
-  if item.dir then return install.status(item.name) end
   return list.statuses()[item.name]
 end
 
@@ -383,7 +415,7 @@ end
 --- rebuild the lists when it finishes. `after`, when given, runs once the
 --- lists are fresh, with the job's outcome.
 ---@param state table
----@param item Repo|ManagedItem
+---@param item Repo
 ---@param fn fun(item: table, done: fun(ok: boolean, err: string?))
 ---@param after fun(ok: boolean, err: string?)?
 local function job(state, item, fn, after)
@@ -426,10 +458,9 @@ end
 ---
 --- `x` is the only key that deletes anything, so it is gated twice over: the
 --- row must be ours (status `ours` or `shadow` -- `shadow` means our copy
---- exists alongside the user's, and removing ours is exactly the resolution),
---- and the status of a managed row is read live. A theme provided only by the
---- user's own config is never touched: this hands a shadowed theme back to
---- them and nothing else.
+--- exists alongside the user's, and removing ours is exactly the resolution).
+--- A theme provided only by the user's own config is never touched: this hands
+--- a shadowed theme back to them and nothing else.
 ---@param state table
 function M.uninstall_repo(state)
   local item = selected_item(state)
@@ -448,12 +479,6 @@ end
 function M.update_repo(state)
   local item = selected_item(state)
   if not item then return end
-  -- Updating means re-cloning from the theme's own repo, which we only know
-  -- for themes the dataset carries. A clone we cannot place is left alone.
-  if item.dir and not item.repo then
-    return vim.notify(("theme: %s is not in the theme index \u{2014} update it "
-      .. "where you got it"):format(item.name), vim.log.levels.WARN)
-  end
   local status = item_status(item)
   if status ~= "ours" and status ~= "shadow" then
     return vim.notify(("theme: %s is not installed here"):format(item.name),
@@ -462,32 +487,39 @@ function M.update_repo(state)
   job(state, item, function(r, done) install.update(r.name, done) end)
 end
 
---- Apply the selected colorscheme, installing its theme first when the theme is
---- not already provided. `elsewhere` means the user's own config provides it,
---- so it is on the runtimepath and applies just like our own copy.
+--- Apply one colorscheme row (a variant when `bg` is non-empty) and remember
+--- it in its slot after success.
+---@param row { name: string, bg: string, hlgs: HighlightGroups? }
+local function apply_row(row)
+  -- The row IS a background variant: applying it without moving
+  -- vim.o.background would render the theme's other half. Rows without a
+  -- known variant (non-dataset rows) keep the current background.
+  if row.bg ~= "" and vim.o.background ~= row.bg then
+    vim.o.background = row.bg
+  end
+  if cs.apply(row.name) then slot.remember(row.name, row.bg) end
+end
+
+--- Apply the selected Installed-view row.
+---@param state table
+function M.apply_theme(state)
+  local pane = state.panes[1]
+  local row = pane.items[pane.sel]
+  if row then apply_row(row) end
+end
+
+--- Apply the selected colorscheme in the GitHub browser. Only already-provided
+--- themes apply: a `none` repo must be installed explicitly first.
 ---@param state table
 function M.apply_cs(state)
   local item = selected_item(state)
   local row = state.panes[2].items[state.panes[2].sel]
   if not item or not row then return end
-
-  local function apply()
-    -- The row IS a background variant: applying it without moving
-    -- vim.o.background would render the theme's other half. Rows without a
-    -- known variant (non-dataset managed rows) keep the current background.
-    if row.bg ~= "" and vim.o.background ~= row.bg then
-      vim.o.background = row.bg
-    end
-    if cs.apply(row.name) then slot.remember(row.name, row.bg) end
+  if item_status(item) == "none" then
+    return vim.notify(("theme: %s is not installed \u{2014} press i on its repo "
+      .. "row to install"):format(item.name), vim.log.levels.WARN)
   end
-
-  local status = item_status(item)
-  if status == "none" then
-    job(state, item, function(r, done) install.install(r.name, done) end,
-      function(ok) if ok then apply() end end)
-  elseif status == "ours" or status == "shadow" or status == "elsewhere" then
-    apply()
-  end
+  apply_row(row)
 end
 
 --- Show `text` in pane `i`'s border for one second, then restore that pane's
@@ -516,13 +548,13 @@ local function flash_title(state, i, text)
     if state.closed then return end
     if vim.api.nvim_win_is_valid(pane.win) then
       vim.api.nvim_win_set_config(pane.win, {
-        title = pane_title(i), title_pos = "center",
+        title = pane.default_title, title_pos = "center",
       })
     end
   end))
 end
 
---- `f`: all -> installed -> managed. The repos selection resets, and both the
+--- `f`: all -> installed. The repos selection resets, and both the
 --- colorscheme list and the preview follow the new selection.
 ---@param state table
 function M.cycle_repo_filter(state)
@@ -566,6 +598,41 @@ function M.cycle_cs_filter(state)
   flash_title(state, 2, "filter: " .. state.filter_cs)
 end
 
+--- `f` on the Installed view: all -> light -> dark, clamped to the new row
+--- count.
+---@param state table
+function M.cycle_theme_filter(state)
+  state.filter_cs = cycle(state.filter_cs, CS_FILTERS)
+  render_themes(state, true)
+  state.preview_key = nil
+  M.sync_preview(state)
+  flash_title(state, 1, "filter: " .. state.filter_cs)
+end
+
+--- `/`: filter the focused list by a case-insensitive name substring.
+---@param state table
+function M.search(state)
+  local pane = state.panes[state.focus]
+  if not pane or pane.kind == "preview" then return end
+  local kind = pane.kind
+  vim.ui.input({ prompt = "Search: ", default = state.queries[kind] or "" },
+    function(input)
+      if state.closed or input == nil then return end
+      state.queries[kind] = input
+      if kind == "themes" then
+        render_themes(state, true)
+      elseif kind == "repos" then
+        state.panes[1].sel = 1
+        render_repos(state)
+        render_cs(state, selected_item(state))
+      else
+        render_cs(state, selected_item(state), true)
+      end
+      state.preview_key = nil
+      M.sync_preview(state)
+    end)
+end
+
 --- `s` on the colorscheme list: name ascending, the only sort for now.
 ---@param state table
 function M.sort_cs(state)
@@ -594,7 +661,7 @@ function M.move(state, delta)
   local sel = ((pane.sel - 1 + delta) % n) + 1
   if sel ~= pane.sel then
     if pane.kind == "repos" then
-      render.render(pane, pane.items, sel, repo_builder)
+      render.render(pane, pane.items, sel, list.build_repo)
       render_cs(state, pane.items[sel])
     else
       render.render(pane, pane.items, sel, list.build_cs)
@@ -616,7 +683,7 @@ local function map_keys(state)
   for _, pane in ipairs(state.panes) do
     map(pane.buf, "<Tab>", function() M.cycle_focus(state, 1) end)
     map(pane.buf, "<S-Tab>", function() M.cycle_focus(state, -1) end)
-    for i = 1, #PANE_NUM do
+    for i = 1, #state.panes do
       map(pane.buf, PANE_NUM[i], function() M.focus_num(state, i) end)
     end
     map(pane.buf, "j", function() M.move(state, 1) end)
@@ -625,6 +692,15 @@ local function map_keys(state)
     map(pane.buf, "<Up>", function() M.move(state, -1) end)
     map(pane.buf, "q", function() M.close(state) end)
     map(pane.buf, "<Esc>", function() M.close(state) end)
+    if pane.kind ~= "preview" then
+      map(pane.buf, "/", function() M.search(state) end)
+    end
+  end
+  if state.mode == "installed" then
+    local themes = state.panes[1].buf
+    map(themes, "f", function() M.cycle_theme_filter(state) end)
+    map(themes, "<CR>", function() M.apply_theme(state) end)
+    return
   end
   -- Each list filters and sorts itself; the keys live on its own buffer.
   local repos = state.panes[1].buf
@@ -642,19 +718,27 @@ local function map_keys(state)
   map(cs_buf, "<CR>", function() M.apply_cs(state) end)
 end
 
+---@param mode? "installed"|"github"
 ---@return table
-function M.open()
+function M.open(mode)
+  mode = mode or "installed"
+  if not MODE_PANES[mode] then mode = "installed" end
   if active and vim.api.nvim_win_is_valid(active.panes[1].win) then
-    M.focus(active, 1)
-    return active
+    if active.mode == mode then
+      M.focus(active, 1)
+      return active
+    end
+    M.close(active)
   end
 
   chrome.apply()
-  local geo = M.layout(list.min_left_width())
+  local geo = M.layout(list.min_left_width(), mode)
   local state = {
-    closed = false, focus = 1, panes = {}, geo = geo,
+    closed = false, focus = 1, panes = {}, geo = geo, mode = mode,
     filter = "all", sort_repo = "stars", filter_cs = "all",
-    preview_src = "repos", preview_tinted = false, preview_key = nil,
+    queries = { themes = "", repos = "", cs = "" },
+    preview_src = mode == "installed" and "themes" or "repos",
+    preview_tinted = false, preview_key = nil,
     readme_gen = 0, readme_timers = nil,
     origin = vim.api.nvim_get_current_win(), jobs = {}, title_timers = {},
   }
@@ -670,14 +754,18 @@ function M.open()
   vim.wo[state.backdrop.win].winhighlight =
     "Normal:ThemeUIBackdrop,EndOfBuffer:ThemeUIBackdrop"
 
-  for i, key in ipairs({ "repos", "cs", "preview" }) do
-    local g = geo[key]
-    state.panes[i] = render.new_pane({
-      kind = key, row = g.row, col = g.col, width = g.width, height = g.height,
+  for i, spec in ipairs(MODE_PANES[mode]) do
+    local kind, name = spec[1], spec[2]
+    local g = geo[kind]
+    local title = pane_title(i, name)
+    local pane = render.new_pane({
+      kind = kind, row = g.row, col = g.col, width = g.width, height = g.height,
       -- The title carries the pane's number, so the number keys are
       -- discoverable without reading the hint bar.
-      title = pane_title(i),
+      title = title,
     })
+    pane.default_title = title
+    state.panes[i] = pane
   end
 
   local hg = geo.hint
@@ -691,8 +779,12 @@ function M.open()
 
   list.reset()
   state.panes[1].sel = 1
-  render_repos(state)
-  render_cs(state, selected_item(state))
+  if mode == "installed" then
+    render_themes(state)
+  else
+    render_repos(state)
+    render_cs(state, selected_item(state))
+  end
 
   -- A shadowed theme is provided twice; say so once per open and let the user
   -- decide which copy to keep. The panel never adjudicates.
@@ -734,10 +826,12 @@ function M.open()
     group = state.augroup,
     callback = function(e)
       if state.closed then return end
-      for _, win in ipairs({
-        state.panes[1].win, state.panes[2].win, state.panes[3].win,
-        state.hint.win, state.backdrop.win }) do
-        if e.match == tostring(win) then return M.close(state) end
+      for _, pane in ipairs(state.panes) do
+        if e.match == tostring(pane.win) then return M.close(state) end
+      end
+      if e.match == tostring(state.hint.win)
+        or e.match == tostring(state.backdrop.win) then
+        return M.close(state)
       end
     end,
   })
@@ -756,7 +850,7 @@ function M.close(p)
   readme.cancel(p)
   -- Drop any markview render while the buffer still exists, so no extmarks or
   -- conceallevel survive into a wiped buffer.
-  readme.clear(p.panes[3])
+  readme.clear(p.panes[#p.panes])
   -- No title restore may fire after the panel is gone.
   for _, timer in pairs(p.title_timers) do
     if not timer:is_closing() then

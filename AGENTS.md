@@ -40,7 +40,8 @@ docs/architecture.md        module map, data flow, invariants, headless testing
 
 | Command | Behavior |
 | --- | --- |
-| `:Theme` | Open the floating panel (browse repos, preview colorschemes live). |
+| `:Theme` | Open the installed-theme picker (search, preview, apply). |
+| `:Theme github` | Open the GitHub browser (repos → colorschemes → preview). |
 | `:Theme random` | Apply a random theme from the random pool. |
 | `:Telescope themes` | Pick a theme from every theme on `runtimepath` (needs telescope). |
 
@@ -74,21 +75,19 @@ module map, data flow, and the numbered invariants/gotchas. The short version:
   never writes to the user's own config. Status precedence is
   **`shadow > ours > elsewhere > none`**; `elsewhere` is a best-effort check
   by repo basename (custom external directory names may not be detected).
-- The panel's only apply path is **`<CR>` on a colorscheme row**: an installed
-  theme (`ours`/`shadow`/`elsewhere`) applies immediately, and a `none` theme is
-  installed first and applied only on success; previews never apply a
-  colorscheme.
-- The Repos list is one list with a **filter and a sort** (`f` / `s`). The
-  filter is all / installed / managed; the sort is stars / name / owner. The
-  managed filter lists our pack dir, joined to the dataset by install dir name
-  (`owner_repo`), with no chips; a theme only on disk shows its directory name, gets
-  its colorscheme rows from its own `colors/`, and refuses `u`. The
-  colorscheme list has its own filter (`f`: all / light / dark) and one name
-  sort (`s`).
-- The panel is three bordered panes (Repos, Colorschemes, Preview) over a
-  backdrop, with an explicit focus model: `Tab`/`S-Tab` cycle through all
-  three panes (forward/reverse), `1`/`2`/`3` jump by number, and the preview
-  (`3`) is read mode. `<CR>` on a repo row moves to the colorscheme list.
+- The panel's apply paths are **`<CR>` on an Installed-view row** and
+  **`<CR>` on a Colorschemes row when its repo is already provided**
+  (`ours`/`shadow`/`elsewhere`); a `none` repo only warns — install requires an
+  explicit `i` on the Repos list. Previews never apply a colorscheme.
+- `:Theme` opens two panes: Installed Themes (`[1]`) and Preview (`[2]`). `/`
+  searches the focused list, `f` filters all/light/dark, `Enter` applies.
+- `:Theme github` opens three panes (Repos, Colorschemes, Preview) over a
+  backdrop. The Repos list has filter (`f`: all / installed), sort (`s`:
+  stars/name/owner), and `/` search; the Colorschemes list has `f`
+  all/light/dark, name sort (`s`), and `/` search. `<CR>` on a repo row moves
+  to the colorscheme list.
+- The panel's focus model follows the current mode's panes: `Tab`/`S-Tab`
+  cycle, number keys jump, and the preview (last pane) is read mode.
 - Previews never apply a colorscheme; they write to a window-local highlight
   namespace.
 - The repos preview is a **live README** (`ui/readme.lua`): description +
@@ -97,8 +96,7 @@ module map, data flow, and the numbered invariants/gotchas. The short version:
   killed), no cache, stale responses dropped by generation. The fetched
   markdown is rendered by **markview.nvim when it is installed** (optional
   dependency, probed once per session together with the bundled `markdown`
-  parsers); every other case — no markview, a managed theme with no dataset
-  record, a failed fetch or a failed render — shows the **info card**
+  parsers); every other case — no markview, a failed fetch or a failed render — shows the **info card**
   (`list.build_info`: name, author, stars, description, colorschemes). The
   dataset `readme` field is never displayed.
 

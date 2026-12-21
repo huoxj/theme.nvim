@@ -21,6 +21,9 @@ function M.command(args)
   if sub == "random" then
     return require("theme.pool").pick_random()
   end
+  if sub == "github" then
+    return require("theme.ui").open("github")
+  end
   vim.notify("theme: unknown subcommand: " .. sub, vim.log.levels.WARN)
 end
 

@@ -1,4 +1,4 @@
--- Panel content: dataset-backed repo and colorscheme rows, the managed-theme
+-- Panel content: installed-theme rows, dataset-backed repo and colorscheme
 -- rows, the preview bodies, and the hint bar. Row builders return render.Line
 -- objects.
 local M = {}
@@ -24,20 +24,10 @@ local CHIP_HL = { ours = "ThemeUIOurs", elsewhere = "ThemeUIElsewhere",
   shadow = "ThemeUIWarn" }
 local CHIP_W = 2 -- glyph + separator space; reserved even when there is no chip
 
---- A theme in theme.nvim's own pack dir, as the `managed` filter shows it.
---- `repo` is the dataset record when the dataset knows a repo of that
---- directory name; a theme we only have on disk carries `repo = nil`.
----@class ManagedItem
----@field name string shown name: "owner/repo", or the directory name
----@field dir string absolute path of our clone
----@field repo Repo? dataset record, nil for a theme only on disk
-
 ---@type Repo[]?
 local repos
----@type ManagedItem[]?
-local managed_items
---- The repo or managed item the colorscheme pane describes.
----@type Repo|ManagedItem?
+--- The repo the colorscheme pane describes.
+---@type Repo?
 local prev_repo
 --- Set when the lists were rebuilt under the panel, forcing the next `sync`
 --- to re-render even though the selected item did not change.
@@ -56,55 +46,6 @@ function M.repos()
   return repos
 end
 
---- Every theme in theme.nvim's own pack dir. A directory whose name matches a
---- dataset repo's install dir (`owner_repo`) is shown under that repo's name --
---- "owner/repo", which is what the installer was given -- and keeps its stars;
---- a directory the dataset does not know is shown by directory name alone.
---- Scanned once per panel open and again after every job.
----@return ManagedItem[]
-function M.managed()
-  if not managed_items then
-    local by_dir = {}
-    for _, repo in ipairs(M.repos()) do
-      local dirname = vim.fs.basename(install.dir(repo.name))
-      if not by_dir[dirname] then by_dir[dirname] = repo end
-    end
-    managed_items = {}
-    for _, entry in ipairs(install.installed()) do
-      local repo = by_dir[entry.name]
-      managed_items[#managed_items + 1] = {
-        name = repo and repo.name or entry.name,
-        dir = entry.dir,
-        repo = repo,
-      }
-    end
-  end
-  return managed_items
-end
-
---- Colorscheme names a clone ships, read from its own `colors/` directory: the
---- fallback for a theme the dataset has never harvested.
----@param dir string
----@return string[]
-local function clone_colorschemes(dir)
-  local names = {}
-  for name, kind in vim.fs.dir(vim.fs.joinpath(dir, "colors")) do
-    if kind == "file" and (name:match("%.vim$") or name:match("%.lua$")) then
-      names[#names + 1] = vim.fn.fnamemodify(name, ":t:r")
-    end
-  end
-  table.sort(names)
-  return names
-end
-
---- Whether `item` is a dataset record rather than a Managed-view item. Repos
---- always carry their colorscheme table; managed items never do.
----@param item Repo|ManagedItem
----@return boolean
-local function harvested(item)
-  return item.colorschemes ~= nil
-end
-
 --- Install status of every repo, keyed by repo name. Probed once and cached:
 --- the filesystem is only re-read after a job or on the next panel open.
 ---@return table<string, string>
@@ -118,11 +59,53 @@ function M.statuses()
   return statuses
 end
 
---- Forget everything derived from the filesystem (install statuses, the pack
---- dir scan) so the next render re-probes. Called after a job and on open.
+--- Forget install statuses so the next render re-probes. Called after a job
+--- and on open.
 function M.refresh()
   statuses = nil
-  managed_items = nil
+end
+
+--- Colorscheme names currently available outside $VIMRUNTIME, deduplicated
+--- and sorted. Scanned fresh so installs made in this session show up.
+---@return string[]
+local function available_theme_names()
+  local runtime = vim.fs.normalize(vim.env.VIMRUNTIME or "")
+  local names, seen = {}, {}
+  for _, file in ipairs(vim.api.nvim_get_runtime_file("colors/*", true)) do
+    local ext = vim.fn.fnamemodify(file, ":e")
+    if ext == "vim" or ext == "lua" then
+      local norm = vim.fs.normalize(file)
+      if norm:sub(1, #runtime + 1) ~= runtime .. "/" then
+        local name = vim.fn.fnamemodify(file, ":t:r")
+        if not seen[name] then
+          seen[name] = true
+          names[#names + 1] = name
+        end
+      end
+    end
+  end
+  table.sort(names)
+  return names
+end
+
+--- Rows for the Installed view: one row per available non-builtin theme,
+--- split into dark/light variants when the dataset knows a "both" theme.
+--- Themes the dataset does not carry have no preview highlights.
+---@return { name: string, bg: string, hlgs: HighlightGroups? }[]
+function M.installed_rows()
+  local rows = {}
+  for _, name in ipairs(available_theme_names()) do
+    local bg = data.bg_type(name)
+    if bg == "both" then
+      rows[#rows + 1] = { name = name, bg = "dark", hlgs = data.query_hl(name, "dark") }
+      rows[#rows + 1] = { name = name, bg = "light", hlgs = data.query_hl(name, "light") }
+    elseif bg == "light" or bg == "dark" then
+      rows[#rows + 1] = { name = name, bg = bg, hlgs = data.query_hl(name, bg) }
+    else
+      rows[#rows + 1] = { name = name, bg = "", hlgs = nil }
+    end
+  end
+  return rows
 end
 
 --- One selectable row per variant; a "both" colorscheme yields two rows (dark
@@ -153,30 +136,6 @@ function M.cs_rows(repo)
   return rows
 end
 
---- Colorscheme rows for a managed item: the dataset's rows when the dataset
---- knows the repo, otherwise one row per colorscheme our clone ships. A clone
---- we have not harvested has no stored highlights, so those rows carry no
---- swatches and no variant label -- showing another repo's colours for a
---- same-named colorscheme would be a guess, not a fact.
----@param item ManagedItem
----@return { name: string, bg: string, hlgs: HighlightGroups? }[]
-function M.cs_rows_managed(item)
-  if item.repo then return M.cs_rows(item.repo) end
-  local rows = {}
-  for _, name in ipairs(clone_colorschemes(item.dir)) do
-    rows[#rows + 1] = { name = name, bg = "", hlgs = nil }
-  end
-  return rows
-end
-
---- The colorscheme rows for whatever the repos pane has selected.
----@param item Repo|ManagedItem
----@return { name: string, bg: string, hlgs: HighlightGroups? }[]
-function M.cs_rows_of(item)
-  if harvested(item) then return M.cs_rows(item) end
-  return M.cs_rows_managed(item)
-end
-
 --- Fresh panel: forget the last rendered item so the colorscheme list is built
 --- again. Without this, reopening with the same first repo selected would keep
 --- the previous panel's (empty) colorscheme pane.
@@ -194,7 +153,7 @@ function M.forget()
 end
 
 --- Re-render the colorscheme list only when the selected item changed.
----@param item Repo|ManagedItem?
+---@param item Repo?
 ---@return boolean changed
 function M.sync(item)
   if not forced and item == prev_repo then return false end
@@ -213,13 +172,6 @@ function M.min_left_width()
     for name in pairs(repo.colorschemes) do
       width = math.max(width,
         2 + vim.api.nvim_strwidth(name) + 1 + LABEL_W + 2 + #SWATCH_GROUPS + 1)
-    end
-  end
-  -- Managed-only themes have no stars column, but their directory names still
-  -- have to fit the row (gutter, name, gap to the pane edge).
-  for _, item in ipairs(M.managed()) do
-    if not item.repo then
-      width = math.max(width, vim.api.nvim_strwidth(item.name) + 3)
     end
   end
   return width
@@ -250,38 +202,12 @@ function M.build_repo(item, width, selected)
   return { ln }
 end
 
---- "  folke/tokyonight.nvim  ★ 8213" -- the dataset row without the install
---- chip: everything the managed filter lists is ours by construction. Themes
---- the dataset does not know have no stars to show.
---- Layout: gutter(2) name gap(>=1) star(2) digits margin(2).
----@param item ManagedItem
----@param width integer
----@param selected boolean
----@return table[]
-function M.build_managed(item, width, selected)
-  local stars = item.repo and tostring(item.repo.stars) or ""
-  local right = stars ~= "" and (#stars + 4) or 0
-  local ln = render.line()
-  ln:text(selected and "\u{258C}" or " ", selected and "ThemeUIAccent" or nil)
-  ln:text(" ")
-  ln:text(render.fit(item.name, width - 2 - right - 1), "ThemeUIName")
-  ln:pad(width - right)
-  if stars ~= "" then
-    ln:text("\u{2605} ", "ThemeUIStar")
-    ln:text(stars, "ThemeUIDim")
-    ln:text("  ")
-  end
-  return { ln }
-end
-
---- "  nothing installed": the empty state of the repos pane, worded for the
---- filter that produced it.
+--- Empty state of a list, worded for the filter that produced it.
 ---@param width integer
 ---@param filter string?
 ---@return table[]
 function M.build_empty(width, filter)
   local text = filter == "installed" and "nothing installed"
-    or filter == "managed" and "nothing installed by theme.nvim"
     or "nothing to show"
   local ln = render.line()
   ln:text("  " .. text, "ThemeUIDim")
@@ -313,60 +239,43 @@ function M.build_cs(item, width, selected)
 end
 
 --- The info card: what the preview shows when no live markdown render is
---- available (no markview, a managed theme with no dataset record, or a render
---- failure). Unlike a README, prose is wrapped here and the pane does not wrap.
+--- available (no markview, or a render failure). Unlike a README, prose is
+--- wrapped here and the pane does not wrap.
 --- Layout: icon + name, author/stars, description, then the colorschemes.
----@param item Repo|ManagedItem
+---@param item Repo
 ---@param width integer
 ---@param height integer
 ---@return table[]
 function M.build_info(item, width, height)
-  local repo = item.repo
-  if not repo and harvested(item) then repo = item end
-
   local out = {}
   ---@param ln table
   local function emit(ln)
     out[#out + 1] = ln:pad(width)
   end
 
-  local title = repo and repo.name or item.name
   emit(render.line():text("  ")
-    :text(render.fit(REPO_ICON .. "  " .. title, width - 2), "ThemeUIBold"))
+    :text(render.fit(REPO_ICON .. "  " .. item.name, width - 2), "ThemeUIBold"))
 
-  if repo then
-    local owner = repo.name:match("^([^/]+)/") or repo.name
-    local stars = tostring(repo.stars)
-    local meta = render.line():text("  ")
-    meta:text(USER_ICON .. " ", "ThemeUIDim")
-    meta:text(render.fit(owner, math.max(1, width - meta.width - 5 - #stars)),
-      "ThemeUIName")
-    meta:text("   ")
-    meta:text(STAR .. " ", "ThemeUIStar")
-    meta:text(stars, "ThemeUIDim")
-    emit(meta)
-    for _, text in ipairs(render.wrap(repo.description or "",
-      math.max(1, width - 2))) do
-      emit(render.line():text("  "):text(text, "ThemeUIDim"))
-    end
-  else
-    for _, text in ipairs(render.wrap(item.dir, math.max(1, width - 2))) do
-      emit(render.line():text("  "):text(text, "ThemeUIDim"))
-    end
+  local owner = item.name:match("^([^/]+)/") or item.name
+  local stars = tostring(item.stars)
+  local meta = render.line():text("  ")
+  meta:text(USER_ICON .. " ", "ThemeUIDim")
+  meta:text(render.fit(owner, math.max(1, width - meta.width - 5 - #stars)),
+    "ThemeUIName")
+  meta:text("   ")
+  meta:text(STAR .. " ", "ThemeUIStar")
+  meta:text(stars, "ThemeUIDim")
+  emit(meta)
+  for _, text in ipairs(render.wrap(item.description or "",
+    math.max(1, width - 2))) do
+    emit(render.line():text("  "):text(text, "ThemeUIDim"))
   end
 
   emit(render.line())
   emit(render.line():text("  " .. SECTION .. " colorschemes", "ThemeUIAccent"))
 
-  local colors = {}
-  if repo then
-    colors = vim.tbl_values(repo.colorschemes)
-    table.sort(colors, function(a, b) return a.name < b.name end)
-  else
-    for _, name in ipairs(clone_colorschemes(item.dir)) do
-      colors[#colors + 1] = { name = name }
-    end
-  end
+  local colors = vim.tbl_values(item.colorschemes)
+  table.sort(colors, function(a, b) return a.name < b.name end)
   for _, color in ipairs(colors) do
     local ln = render.line():text("  ")
     local label = color.bg_type
@@ -394,8 +303,10 @@ end
 ---@return table[]
 function M.build_hint(width, ctx)
   local segs
-  if ctx.kind == "repos" then
-    segs = { "f: filter", "s: sort" }
+  if ctx.kind == "themes" then
+    segs = { "/: search", "f: filter", "Enter: apply" }
+  elseif ctx.kind == "repos" then
+    segs = { "/: search", "f: filter", "s: sort" }
     if ctx.status == "none" then
       segs[#segs + 1] = "i: install"
     elseif ctx.status == "ours" or ctx.status == "shadow" then
@@ -404,8 +315,8 @@ function M.build_hint(width, ctx)
     end
     segs[#segs + 1] = "Enter: view"
   elseif ctx.kind == "cs" then
-    segs = { "f: filter", "s: sort",
-      ctx.installed and "Enter: switch" or "Enter: install & switch" }
+    segs = { "/: search", "f: filter", "s: sort" }
+    if ctx.installed then segs[#segs + 1] = "Enter: switch" end
   else
     segs = {}
   end

@@ -1,4 +1,4 @@
-local SUBCOMMANDS = { "random" }
+local SUBCOMMANDS = { "github", "random" }
 
 vim.api.nvim_create_user_command("Theme", function(opts)
   require("theme").command(opts.fargs)
