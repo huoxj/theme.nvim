@@ -68,13 +68,14 @@ end
 
 --- Every theme in our pack dir, as `{ name, dir }`. `name` is the directory
 --- basename (`owner_repo` for dataset installs) -- the same key `M.dir` builds
---- its path from. Clone temp dirs are scratch, not themes, so they are skipped.
+--- its path from. Clone temp and update-backup dirs are scratch, not themes.
 ---@return { name: string, dir: string }[]
 function M.installed()
   local base = pack_dir()
   local out = {}
   for name, kind in vim.fs.dir(base) do
-    if kind == "directory" and not name:match("%.tmp%-%d+$") then
+    if kind == "directory"
+      and not name:match("%.tmp%-%d+$") and not name:match("%.old%-%d+$") then
       out[#out + 1] = { name = name, dir = vim.fs.joinpath(base, name) }
     end
   end
@@ -117,13 +118,15 @@ local function report(verb, repo, ok, err)
 end
 
 --- Clone `repo` into `dir` atomically: clone into a sibling temp dir, verify
---- the clone actually ships colors/, then rename it into place. Any failure
---- removes the temp dir, so a failed install leaves nothing behind.
+--- the clone actually ships colors/, then rename it into place. With `replace`,
+--- an existing dir is swapped aside first and restored if the swap fails, so a
+--- failed update keeps the old copy. Any failure removes the temp dir.
 ---@param repo string
 ---@param dir string
 ---@param opts { url?: fun(repo: string): string }? test seam
 ---@param cb fun(ok: boolean, err: string?)
-local function clone(repo, dir, opts, cb)
+---@param replace? boolean
+local function clone(repo, dir, opts, cb, replace)
   local tmp = ("%s.tmp-%d"):format(dir, vim.fn.getpid())
   local url = opts and opts.url and opts.url(repo) or github_url(repo)
   vim.fn.mkdir(vim.fs.dirname(dir), "p")
@@ -138,15 +141,30 @@ local function clone(repo, dir, opts, cb)
           ok, err = false, (msg ~= "" and msg or "git clone failed")
         elseif not vim.uv.fs_stat(vim.fs.joinpath(tmp, "colors")) then
           ok, err = false, "no colors/ directory"
+        elseif replace and vim.uv.fs_stat(dir) then
+          local old = ("%s.old-%d"):format(dir, vim.fn.getpid())
+          pcall(vim.fs.rm, old, { recursive = true, force = true })
+          local moved, merr = vim.uv.fs_rename(dir, old)
+          if not moved then
+            ok, err = false, tostring(merr)
+          else
+            local renamed, rerr = vim.uv.fs_rename(tmp, dir)
+            if renamed then
+              pcall(vim.fs.rm, old, { recursive = true, force = true })
+            else
+              ok, err = false, tostring(rerr)
+              pcall(vim.uv.fs_rename, old, dir)
+            end
+          end
         else
           local renamed, rerr = vim.uv.fs_rename(tmp, dir)
-          if renamed then
-            pcall(vim.cmd.packadd, vim.fs.basename(dir))
-          else
+          if not renamed then
             ok, err = false, tostring(rerr)
           end
         end
-        if not ok then
+        if ok then
+          pcall(vim.cmd.packadd, vim.fs.basename(dir))
+        else
           pcall(vim.fs.rm, tmp, { recursive = true, force = true })
         end
         cb(ok, err)
@@ -167,18 +185,17 @@ function M.install(repo, cb, opts)
   end)
 end
 
---- Re-clone `repo` from scratch. A shallow pull would miss a deleted or
---- renamed colors file; rm + clone keeps update and install identical.
+--- Re-clone `repo` from scratch and replace our copy only after the new clone
+--- succeeds, so a failed update keeps the old copy.
 ---@param repo string "owner/name"
 ---@param cb fun(ok: boolean, err: string?)
 ---@param opts { url?: fun(repo: string): string }? test seam
 function M.update(repo, cb, opts)
   vim.notify(("theme: updating %s\u{2026}"):format(repo), vim.log.levels.INFO)
-  pcall(vim.fs.rm, M.dir(repo), { recursive = true, force = true })
   clone(repo, M.dir(repo), opts, function(ok, err)
     report("updated", repo, ok, err)
     cb(ok, err)
-  end)
+  end, true)
 end
 
 --- Remove OUR copy of `repo`; nothing outside our pack dir is ever touched.

@@ -71,7 +71,8 @@ module map, data flow, and the numbered invariants/gotchas. The short version:
 - `data.lua`'s by-name index is **first-repo-wins** on name collisions.
 - The installer touches **only its own pack dir**
   (`stdpath("data")/site/pack/theme/start/<owner>_<repo>`), clones atomically
-  (temp dir → verify `colors/` → rename, rolling back on any failure), and
+  (temp dir → verify `colors/` → rename, rolling back on any failure; updates
+  swap the old dir aside and restore it on failure), and
   never writes to the user's own config. Status precedence is
   **`shadow > ours > elsewhere > none`**; `elsewhere` is a best-effort check
   by repo basename (custom external directory names may not be detected).

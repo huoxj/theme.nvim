@@ -169,10 +169,13 @@ install is atomic: `git clone --depth 1` into a sibling
 it into place, then `:packadd` it, which puts the clone on `runtimepath` for the
 running editor. Any failure removes the temp dir, so a failed install leaves
 nothing behind. Persistence is free — `pack/*/start` is on `runtimepath` at
-every start, so no `:packadd` is needed after a restart. Update is `rm` +
-re-clone (a shallow pull would miss a deleted or renamed colors file);
-uninstall removes only our own directory. `installed()` is the read side: it
-lists what our pack dir holds, as `{ name, dir }`, skipping clone temp dirs.
+every start, so no `:packadd` is needed after a restart. Update re-clones the
+same way (a shallow pull would miss a deleted or renamed colors file) and swaps
+the new clone in only after it verifies: the old dir is renamed to
+`<dir>.old-<pid>`, the temp clone takes its place, and the backup is removed;
+if either rename fails the old dir is restored and kept. Uninstall removes only
+our own directory. `installed()` is the read side: it lists what our pack dir
+holds, as `{ name, dir }`, skipping clone temp and update-backup dirs.
 
 `status(repo)` reports how a repo is currently provided, in the precedence
 `shadow` > `ours` > `elsewhere` > `none`: `ours` (our `owner_repo` dir exists),
@@ -372,10 +375,11 @@ plugin usually still runs but silently misbehaves.
     `install.dir(repo)` is `stdpath("data")/site/pack/theme/start/<owner>_<repo>`;
     `install.uninstall` removes only that directory, and no code path ever
     writes to a path the user's own config owns.
-19. **Installs are atomic and self-cleaning.** Clone into `<dir>.tmp-<pid>`,
-    verify `colors/`, then `fs_rename` into place; every failure path removes
-    the temp dir, so a failed install leaves neither a partial clone nor a
-    stray temp dir. The clone is async (`vim.system`); the callback runs in a
+19. **Installs and updates are atomic and self-cleaning.** Clone into
+    `<dir>.tmp-<pid>`, verify `colors/`, then `fs_rename` into place; an update
+    swaps an existing dir through `<dir>.old-<pid>` and restores it if the swap
+    fails, so a failed update keeps the old copy. Every failure path removes
+    the temp dir. The clone is async (`vim.system`); the callback runs in a
     fast event context and does its `vim.*` work after `vim.schedule`.
 20. **`status` precedence is `shadow` > `ours` > `elsewhere` > `none`**, and
     "provided elsewhere" is a best-effort check for a runtimepath directory

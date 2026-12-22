@@ -78,7 +78,9 @@ invariants; this file is the editing checklist.
   `stdpath("data")/site/pack/theme/start/<owner>_<repo>` (repo's `owner/name`
   with `/` replaced by `_`); installs are atomic (clone to
   `<dir>.tmp-<pid>` → verify `colors/` → `fs_rename`), and every failure path
-  removes the temp dir. It must not require the UI or telescope.
+  removes the temp dir. Updates swap the old dir through `<dir>.old-<pid>` and
+  restore it on failure, so a failed update keeps the old copy. It must not
+  require the UI or telescope.
 - **Status precedence is `shadow > ours > elsewhere > none`**. `ours` is keyed
   by `owner_repo`; "provided elsewhere" is a best-effort check for an external
   runtimepath directory named like the repo basename (ignoring our pack dir and
