@@ -1,6 +1,6 @@
 # Theme.nvim
 
-> ✨ A powerful and comprehensive theme manager for Neovim
+> ✨ A comprehensive Neovim colorscheme manager: switch colorschemes; browse, preview and install more; auto dark mode; random themes
 
 <img src="./docs/images/screenshots.png" width="100%" />
 
