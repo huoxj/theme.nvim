@@ -31,6 +31,11 @@ invariants; this file is the editing checklist.
   opts.random.filter)`. Never merge arrays with `vim.tbl_extend("force", …)` —
   integer keys collide and silently drop themes. `pool.lua` uses
   `vim.list_extend` + dedup deliberately.
+- **The telescope picker is list-only.** `theme/picker.lua` lists
+  `pool.available_themes()` (non-builtin installed themes), one row per
+  colorscheme name with dim `data.repo_of(name)` when known. It has no preview;
+  `Enter` applies with the current background and calls `slot.remember` on
+  success.
 - **`slot.resolve(bg)` is `<bg>_override` > remembered > nil,** and each source
   must name a `colors/<name>.{vim,lua}` file before it is applied — an invalid
   override reports an ERROR and returns nil without trying the remembered

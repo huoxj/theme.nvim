@@ -48,6 +48,30 @@ function M.all_themes()
   return all
 end
 
+--- Non-builtin colorscheme names currently on runtimepath, deduplicated and
+--- sorted. Scanned fresh (not the cached random-pool scan), so themes installed
+--- during this session show up.
+---@return string[]
+function M.available_themes()
+  local runtime = vim.fs.normalize(vim.env.VIMRUNTIME or "")
+  local names, seen = {}, {}
+  for _, file in ipairs(vim.api.nvim_get_runtime_file("colors/*", true)) do
+    local ext = vim.fn.fnamemodify(file, ":e")
+    if ext == "vim" or ext == "lua" then
+      local norm = vim.fs.normalize(file)
+      if norm:sub(1, #runtime + 1) ~= runtime .. "/" then
+        local name = vim.fn.fnamemodify(file, ":t:r")
+        if not seen[name] then
+          seen[name] = true
+          names[#names + 1] = name
+        end
+      end
+    end
+  end
+  table.sort(names)
+  return names
+end
+
 --- Resolve one pool entry: a tag (#all/#builtin) or a plain theme name.
 ---@param spec string
 ---@return string[]

@@ -4,6 +4,7 @@
 local M = {}
 
 local data = require("theme.data")
+local pool = require("theme.pool")
 local render = require("theme.ui.render")
 local install = require("theme.install")
 
@@ -65,36 +66,13 @@ function M.refresh()
   statuses = nil
 end
 
---- Colorscheme names currently available outside $VIMRUNTIME, deduplicated
---- and sorted. Scanned fresh so installs made in this session show up.
----@return string[]
-local function available_theme_names()
-  local runtime = vim.fs.normalize(vim.env.VIMRUNTIME or "")
-  local names, seen = {}, {}
-  for _, file in ipairs(vim.api.nvim_get_runtime_file("colors/*", true)) do
-    local ext = vim.fn.fnamemodify(file, ":e")
-    if ext == "vim" or ext == "lua" then
-      local norm = vim.fs.normalize(file)
-      if norm:sub(1, #runtime + 1) ~= runtime .. "/" then
-        local name = vim.fn.fnamemodify(file, ":t:r")
-        if not seen[name] then
-          seen[name] = true
-          names[#names + 1] = name
-        end
-      end
-    end
-  end
-  table.sort(names)
-  return names
-end
-
 --- Rows for the Installed view: one row per available non-builtin theme,
 --- split into dark/light variants when the dataset knows a "both" theme.
 --- Themes the dataset does not carry have no preview highlights.
 ---@return { name: string, bg: string, hlgs: HighlightGroups? }[]
 function M.installed_rows()
   local rows = {}
-  for _, name in ipairs(available_theme_names()) do
+  for _, name in ipairs(pool.available_themes()) do
     local bg = data.bg_type(name)
     if bg == "both" then
       rows[#rows + 1] = { name = name, bg = "dark", hlgs = data.query_hl(name, "dark") }

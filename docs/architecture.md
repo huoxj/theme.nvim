@@ -21,7 +21,7 @@ themes without leaving your current colorscheme:
 - **`:Theme github`** — opens the three-pane GitHub browser: harvested repos
   (by stars), their colorschemes, and a context-following preview.
 - **`:Theme random`** — applies a random theme on demand.
-- **`:Telescope themes`** — telescope picker over every theme on `runtimepath`.
+- **`:Telescope themes`** — single-list telescope picker over installed (non-builtin) themes; `Enter` applies.
 
 The only hard dependency is Neovim 0.11+. `telescope.nvim` is optional and only
 needed for the picker; the panel and startup paths do not touch it.
@@ -43,7 +43,7 @@ One responsibility per file. Every module is a plain table (`local M = {}` …
 | `lua/theme/install.lua` | Install/update/uninstall for theme.nvim's own pack dir: `dir`, `installed`, `status`, and the async clone jobs. |
 | `lua/theme/preview.lua` | Shared preview plumbing: `fill(buf)` writes the sample source, `tint(win, hlgs)` paints a window without applying a colorscheme. |
 | `lua/theme/preview_code.lua` | Pure data: the sample Lua source shown in every preview. |
-| `lua/theme/picker.lua` | telescope picker over all themes on `runtimepath` (uses the shared preview). |
+| `lua/theme/picker.lua` | telescope picker over installed non-builtin themes (`pool.available_themes()`): name + dim `owner/repo`, no preview, Enter applies and remembers. |
 | `lua/theme/ui/init.lua` | Panel lifecycle: installed/github modes, layout, open/close, search, focus model, keymaps, and preview wiring. |
 | `lua/theme/ui/render.lua` | Generic float-pane plumbing: the `Line` builder, painting, hand-drawn selection/segment extmarks, and the per-render swatch groups. |
 | `lua/theme/ui/chrome.lua` | Panel chrome: highlight groups (palette mined from the active colorscheme) and the `winhighlight` mapping per pane/focus. |
@@ -80,20 +80,20 @@ lua/theme/data.lua  load()  ── lazy, once per session
   ▼
 ┌───────────────────────────────┬────────────────────────────────────┐
 │ lua/theme/ui/                 │ lua/theme/picker.lua               │
-│  list.lua  repo rows (stars   │ flat list of rtp theme names,      │
-│    desc) + colorscheme rows   │ previewed via query_hl(name,"dark")│
+│  list.lua  repo rows (stars   │ flat list of installed theme names,│
+│    desc) + colorscheme rows   │ name + dim owner/repo, Enter applies│
 │  render.lua  paint + swatches │                                    │
-└───────────────┬───────────────┴────────────────┬───────────────────┘
-                │ row.hlgs                        │ hlgs
-                ▼                                 ▼
+└───────────────┬───────────────┴────────────────────────────────────┘
+                │ row.hlgs
+                ▼
           lua/theme/preview.lua  fill(buf) + tint(win, hlgs)
           (window-local highlight namespace; the active
            colorscheme is never changed by a preview)
 ```
 
-Both preview surfaces resolve a colorscheme's highlights through
-`data.query_hl(name, background)` and the by-name index; the panel builds its
-rows with the lookup already applied, so `row.hlgs` is the resolved table.
+The panel resolves a colorscheme's highlights through `data.query_hl(name,
+background)` and the by-name index; it builds its rows with the lookup already
+applied, so `row.hlgs` is the resolved table.
 
 ## Runtime flows
 
@@ -295,8 +295,8 @@ plugin usually still runs but silently misbehaves.
    `pairs(repos)`. When two repos ship a colorscheme with the same name, the
    winner depends on Lua's hash iteration order — arbitrary but stable for the
    duration of a session. Every colorscheme surface (panel rows and previews,
-   picker previews) is name-keyed through `query_hl`, so a collision picks one
-   repo's colors and ignores the other.
+   picker labels) is name-keyed through the by-name index, so a collision picks
+   one repo's colors and ignores the other.
 4. **The panel's apply paths are `<CR>` on an Installed-view row and `<CR>` on
    a Colorschemes row when its repo is already provided.** Previews never apply
    anything (invariant 8). In the GitHub browser, status `none` only warns:
@@ -323,9 +323,11 @@ plugin usually still runs but silently misbehaves.
    view writes its own lines into the same pane buffer (stopping the lua
    treesitter highlighter and clearing any markview render first, or the old
    extmarks and `conceallevel=3` would survive onto the new content).
-9. **The picker's preview is hardcoded to the `dark` background**
-   (`data.query_hl(entry.value, "dark")`). The panel uses each row's real
-   background.
+9. **The telescope picker is a single list, not a panel clone.** It lists
+   `pool.available_themes()` (non-builtin names, fresh scan), one row per
+   colorscheme name; the dim trailing `owner/repo` comes from `data.repo_of()`
+   and is omitted when unknown. It has no previewer; `Enter` applies the
+   selected name with the current `background` and remembers it.
 10. **`pool.lua` splits builtin from installed by path prefix**, comparing each
     `colors/*` file against `$VIMRUNTIME`: files under that directory are
     builtin, everything else is installed. `#builtin` and `#all` depend on this.
@@ -525,7 +527,8 @@ Expected results on a clean machine: `builtin` is 27, `repos` is 169,
 including base/backdrop/hint), github 3 panes (6 windows), closing returns to 1.
 `picker.lua`
 requires `telescope.nvim` at the top of the file, so it can only be loaded when
-telescope is on the runtimepath.
+telescope is on the runtimepath. It lists `pool.available_themes()` (excluding
+builtins) and shows `data.repo_of(name)` dimmed when known; no previewer.
 
 To validate the dataset independently of Neovim:
 

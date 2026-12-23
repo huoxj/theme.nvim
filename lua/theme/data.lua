@@ -91,4 +91,13 @@ function M.repos()
   return repos
 end
 
+--- Repo full name "owner/repo" for a colorscheme name, or nil when unknown.
+---@param name string
+---@return string?
+function M.repo_of(name)
+  load()
+  local colorscheme = by_name[name]
+  return colorscheme and colorscheme.repo
+end
+
 return M

@@ -5,8 +5,9 @@ Orientation for AI maintainers working in this repository.
 ## What this is
 
 theme.nvim is a Neovim colorscheme manager: it applies a theme at startup
-according to `opts.startup`, and provides a floating panel and a telescope
-picker for browsing and live-previewing themes. Neovim 0.11+ is required. `telescope.nvim` is the only
+according to `opts.startup`, provides a floating panel for browsing,
+previewing and applying themes, and a telescope picker for switching installed
+themes. Neovim 0.11+ is required. `telescope.nvim` is the only
 optional dependency and is needed only for the picker.
 
 ## Layout
@@ -20,9 +21,9 @@ lua/theme/time.lua          day/night from the sun (or a fixed local window)
 lua/theme/data.lua          lazy hl.json load + schema annotations + by-name index
 lua/theme/colorscheme.lua   apply(name) pcall + current()
 lua/theme/install.lua       our pack dir: installed + status + async jobs
-lua/theme/preview.lua       fill(buf) + tint(win, hlgs), shared by picker and panel
+lua/theme/preview.lua       fill(buf) + tint(win, hlgs), used by the panel
 lua/theme/preview_code.lua  sample Lua source (pure data)
-lua/theme/picker.lua        telescope picker
+lua/theme/picker.lua        telescope picker (installed themes, Enter applies)
 lua/theme/ui/init.lua       panel: layout/open/close, focus model, keymaps
 lua/theme/ui/render.lua     float-pane plumbing: Line builder, paint, swatches
 lua/theme/ui/chrome.lua     panel highlight groups + winhighlight mapping
@@ -43,7 +44,7 @@ docs/architecture.md        module map, data flow, invariants, headless testing
 | `:Theme` | Open the installed-theme picker (search, preview, apply). |
 | `:Theme github` | Open the GitHub browser (repos → colorschemes → preview). |
 | `:Theme random` | Apply a random theme from the random pool. |
-| `:Telescope themes` | Pick a theme from every theme on `runtimepath` (needs telescope). |
+| `:Telescope themes` | Switch between installed themes in a simple list (needs telescope). |
 
 User configuration is
 `require("theme").setup({ startup = …, light_override = …, dark_override = …, random = { pool = { include = …, exclude = … }, filter = … }, time = { latitude = …, longitude = … } })`.

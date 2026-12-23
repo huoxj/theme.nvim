@@ -45,7 +45,7 @@ Markview.nvim is used to render the README of the theme repo in the preview pane
 | `:Theme` | Open the installed-theme picker: apply or preview themes you already have. |
 | `:Theme github` | Browse GitHub theme repos: install, preview and apply. |
 | `:Theme random` | Apply a random theme from the random pool. |
-| `:Telescope themes` | Pick from every theme on `runtimepath` (requires telescope.nvim). |
+| `:Telescope themes` | Switch between installed themes in a simple list (requires telescope.nvim). |
 
 ### The panel
 
@@ -101,6 +101,14 @@ On the Repos list the Preview is the repo's README, rendered with markview.nvim
 when it is installed; otherwise (and while the README is still loading) it is an
 info card with the repo's name, author, stars, description and colorschemes. On
 the Colorscheme list it is the sample code tinted with the selected colorscheme.
+
+### Telescope picker
+
+`:Telescope themes` (requires telescope.nvim) opens a single list of installed
+themes: colorscheme name, with a dimmer `owner/repo` after it when the catalog
+knows it. Type to filter, `Enter` applies the selected colorscheme. It applies
+using the current `background`, saves the choice like the panel, and does not
+install missing themes or show a preview.
 
 ### Installed themes
 
