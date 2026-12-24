@@ -1,0 +1,13 @@
+:Telescope-themes	theme.txt	/*:Telescope-themes*
+:Theme	theme.txt	/*:Theme*
+:Theme-github	theme.txt	/*:Theme-github*
+:Theme-random	theme.txt	/*:Theme-random*
+theme-commands	theme.txt	/*theme-commands*
+theme-configuration	theme.txt	/*theme-configuration*
+theme-contents	theme.txt	/*theme-contents*
+theme-installed	theme.txt	/*theme-installed*
+theme-introduction	theme.txt	/*theme-introduction*
+theme-limitations	theme.txt	/*theme-limitations*
+theme-startup	theme.txt	/*theme-startup*
+theme.nvim	theme.txt	/*theme.nvim*
+theme.txt	theme.txt	/*theme.txt*

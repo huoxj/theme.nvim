@@ -1,0 +1,109 @@
+*theme.txt*                                                    *theme.nvim*
+
+==============================================================================
+CONTENTS                                                   *theme-contents*
+
+    1. Introduction ......................... |theme-introduction|
+    2. Commands ................................... |theme-commands|
+    3. Configuration ......................... |theme-configuration|
+    4. Startup ..................................... |theme-startup|
+    5. Installed themes ..................... |theme-installed|
+    6. Limitations ............................... |theme-limitations|
+
+==============================================================================
+1. INTRODUCTION                                        *theme-introduction*
+
+theme.nvim is a colorscheme manager for Neovim. It applies a colorscheme at
+startup, remembers the last light and dark choices, and lets you switch
+installed themes or browse GitHub themes without leaving Neovim.
+
+Requires Neovim >= 0.11. `telescope.nvim` and `markview.nvim` are optional.
+
+==============================================================================
+2. COMMANDS                                                *theme-commands*
+
+                                                                *:Theme*
+:Theme          Open the installed-theme picker: `[1] Themes` and
+                `[2] Preview`. Move with `j`/`k`, press `/` to search, `f`
+                to filter all/light/dark, `Enter` to apply, `q`/`<Esc>`
+                to close.
+
+                                                       *:Theme-github*
+:Theme github   Open the GitHub browser: `[1] Repos`, `[2] Colorschemes`
+                and `[3] Preview`. `i` installs a repo, `x`/`u` only affect
+                themes installed by theme.nvim; `Enter` on a colorscheme
+                applies it only when its repo is already installed.
+
+                                                        *:Theme-random*
+:Theme random   Apply a random theme from the configured random pool.
+
+                                                   *:Telescope-themes*
+:Telescope themes
+                Open the optional telescope picker listing installed
+                non-builtin themes. `Enter` applies the selected theme;
+                there is no preview.
+
+==============================================================================
+3. CONFIGURATION                                      *theme-configuration*
+
+Call `setup()` with any subset of these options: >
+
+    require("theme").setup({
+      startup = "time", -- "noop" | "time" | "light" | "dark" | "random"
+      light_override = nil,
+      dark_override = nil,
+      random = {
+        pool = { include = { "#all" }, exclude = {} },
+        filter = "time", -- "time" | "lightonly" | "darkonly" | "none"
+      },
+      time = {
+        latitude = nil,
+        longitude = nil,
+      },
+    })
+<
+`light_override` and `dark_override` force the theme used for that mode at
+startup without changing which mode `startup` selects. An override that does
+not name a colorscheme on 'runtimepath' reports an error and applies nothing.
+
+==============================================================================
+4. STARTUP                                                    *theme-startup*
+
+`startup` selects one behavior at VimEnter:
+
+    `"noop"`     Apply nothing.
+    `"time"`     Default. Pick light/dark by time of day, then apply that
+                 remembered theme.
+    `"light"`    Apply the remembered light theme.
+    `"dark"`     Apply the remembered dark theme.
+    `"random"`   Apply a random theme from the pool.
+
+Applying a colorscheme in the panel or telescope picker remembers it for its
+background; a `both` theme is remembered for both. Manual `:colorscheme` calls
+are not remembered. Applying a startup theme sets 'background' to the selected
+mode. An empty or invalid slot applies nothing (there is no fallback theme).
+
+When `startup` is `"time"`, without `time.latitude`/`time.longitude` the day is
+a fixed 06:00-18:00 local window; with both coordinates theme.nvim follows the
+sun's position.
+
+==============================================================================
+5. INSTALLED THEMES                                       *theme-installed*
+
+Themes installed by theme.nvim live under:
+
+    stdpath("data")/site/pack/theme/start/<owner>_<repo>
+
+`x` and `u` only work on theme.nvim's own copy; themes provided by your own
+config are detected best-effort by repo basename and never moved or deleted.
+
+==============================================================================
+6. LIMITATIONS                                            *theme-limitations*
+
+- Only themes already on 'runtimepath' at startup are visible to discovery and
+  slot restoration. Lazily loaded themes may not be visible until loaded.
+- Live README preview requires `markview.nvim`; without it the preview shows
+  the repo info card instead.
+- The random feature is usable but still being refactored; behavior may change.
+
+vim:tw=78:ts=8:noet:ft=help:norl:

@@ -7,8 +7,8 @@ Orientation for AI maintainers working in this repository.
 theme.nvim is a Neovim colorscheme manager: it applies a theme at startup
 according to `opts.startup`, provides a floating panel for browsing,
 previewing and applying themes, and a telescope picker for switching installed
-themes. Neovim 0.11+ is required. `telescope.nvim` is the only
-optional dependency and is needed only for the picker.
+themes. Neovim 0.11+ is required. `telescope.nvim` and `markview.nvim` are
+optional (picker and README rendering respectively).
 
 ## Layout
 
@@ -24,6 +24,7 @@ lua/theme/install.lua       our pack dir: installed + status + async jobs
 lua/theme/preview.lua       fill(buf) + tint(win, hlgs), used by the panel
 lua/theme/preview_code.lua  sample Lua source (pure data)
 lua/theme/picker.lua        telescope picker (installed themes, Enter applies)
+lua/theme/health.lua        :checkhealth theme checks
 lua/theme/ui/init.lua       panel: layout/open/close, focus model, keymaps
 lua/theme/ui/render.lua     float-pane plumbing: Line builder, paint, swatches
 lua/theme/ui/chrome.lua     panel highlight groups + winhighlight mapping
@@ -31,6 +32,8 @@ lua/theme/ui/list.lua       repo/colorscheme rows, readme preview body, hint bar
 lua/theme/ui/readme.lua     live README preview: debounce + spinner + parallel fetch
 lua/telescope/_extensions/theme.lua   telescope extension registration
 plugin/theme.lua            :Theme user command + completion
+doc/theme.txt               hand-written Vim help (:help theme)
+tests/run.lua               headless assert-based self-checks
 scripts/build_hljson.py     offline harvester (GitHub -> headless nvim -> hl.json)
 scripts/sample.lua          sampling script run inside headless nvim
 lua/theme/hl.json           GENERATED dataset (~1.2 MB) — do not hand-edit
@@ -111,5 +114,7 @@ module map, data flow, and the numbered invariants/gotchas. The short version:
   `lua/theme/init.lua`.
 - Do not add dependencies. `telescope.nvim` is optional at runtime — nothing
   outside `picker.lua` and the telescope extension may require it.
-- Verify changes headlessly before claiming success; see the "Headless testing"
-  section of `docs/architecture.md` for the exact invocation patterns.
+- Verify changes headlessly before claiming success; run
+  `nvim --headless -u NONE -l tests/run.lua`, and see "Headless testing" in
+  `docs/architecture.md` for manual invocation patterns. Keep `doc/theme.txt`
+  and `doc/tags` in sync when commands/options change (`helptags doc`).

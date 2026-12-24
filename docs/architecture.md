@@ -43,6 +43,7 @@ One responsibility per file. Every module is a plain table (`local M = {}` …
 | `lua/theme/install.lua` | Install/update/uninstall for theme.nvim's own pack dir: `dir`, `installed`, `status`, and the async clone jobs. |
 | `lua/theme/preview.lua` | Shared preview plumbing: `fill(buf)` writes the sample source, `tint(win, hlgs)` paints a window without applying a colorscheme. |
 | `lua/theme/preview_code.lua` | Pure data: the sample Lua source shown in every preview. |
+| `lua/theme/health.lua` | `:checkhealth theme` checks (version, git/curl, dataset, startup/overrides, state, optional plugins). |
 | `lua/theme/picker.lua` | telescope picker over installed non-builtin themes (`pool.available_themes()`): name + dim `owner/repo`, no preview, Enter applies and remembers. |
 | `lua/theme/ui/init.lua` | Panel lifecycle: installed/github modes, layout, open/close, search, focus model, keymaps, and preview wiring. |
 | `lua/theme/ui/render.lua` | Generic float-pane plumbing: the `Line` builder, painting, hand-drawn selection/segment extmarks, and the per-render swatch groups. |
@@ -51,6 +52,8 @@ One responsibility per file. Every module is a plain table (`local M = {}` …
 | `lua/theme/ui/readme.lua` | Live README preview for the repos pane: optional markview render, 500ms debounce, spinner, `curl` fetch from GitHub raw, stale-response drop, no cache, info-card fallback. |
 | `lua/telescope/_extensions/theme.lua` | Registers the `themes` telescope extension. |
 | `plugin/theme.lua` | Defines the `:Theme` user command and its completion. |
+| `doc/theme.txt` | Hand-written Vim help (`:help theme`); `doc/tags` is generated with `helptags doc`. |
+| `tests/run.lua` | Headless assert-based self-checks (`nvim --headless -u NONE -l tests/run.lua`). |
 | `scripts/build_hljson.py` | Offline harvester: GitHub search → tarball → headless sampling → `hl.json`. |
 | `scripts/sample.lua` | The script run *inside* headless Neovim by the harvester to dump one colorscheme's highlight groups. |
 
@@ -440,11 +443,15 @@ nvim --headless -u NONE -c 'set rtp+=.' -c 'lua <code>' -c 'qa!'
 nvim --headless -u NONE -c 'set rtp+=.' -c 'runtime plugin/theme.lua' \
      -c 'Theme random' -c 'lua print(vim.g.colors_name)' -c 'qa!'
 
+# Run the repository self-checks (isolated temp state/data).
+nvim --headless -u NONE -l tests/run.lua
+
 # Run a standalone Lua test file (this is how the build pipeline runs sample.lua).
 nvim --headless -u NONE -l path/to/script.lua
 ```
 
-Useful checks (run from the repo root, so `set rtp+=.` resolves):
+Useful checks (run from the repo root, so `set rtp+=.` resolves). The canonical
+suite is `tests/run.lua`; the manual checks below remain useful while iterating:
 
 ```sh
 # Load every runtime module except the telescope picker (telescope is optional).
@@ -453,7 +460,7 @@ for _, m in ipairs({
   "theme","theme.config","theme.pool","theme.data","theme.colorscheme",
   "theme.preview","theme.preview_code","theme.ui","theme.ui.render",
   "theme.ui.chrome","theme.ui.list","theme.ui.readme","theme.install",
-  "theme.slot","theme.time",
+  "theme.slot","theme.time","theme.health",
 }) do require(m) end
 print("modules ok")' -c 'qa!'
 
